@@ -1314,12 +1314,24 @@ static BOOL KRWDirectLoadClonedModel(
                     KRWAppendLoadJournal([NSString stringWithFormat:
                         @"CLONE_FALLBACK_UNSUPPORTED seq=%lu tag=%@ reason=no-arch",
                         (unsigned long)_sequence, tag]);
+                    result.loadError = [NSError
+                        errorWithDomain:@"com.apple.appleneuralengine"
+                                   code:28
+                               userInfo:nil];
+                    result.errorChain = @"clone route unavailable: no "
+                        @"architecture for this device";
                 } else if (![(id)_modelClass
                         respondsToSelector:modelSelector] ||
                            ![_client respondsToSelector:compileSelector]) {
                     KRWAppendLoadJournal([NSString stringWithFormat:
                         @"CLONE_FALLBACK_UNSUPPORTED seq=%lu tag=%@ reason=missing-selectors",
                         (unsigned long)_sequence, tag]);
+                    result.loadError = [NSError
+                        errorWithDomain:@"com.apple.appleneuralengine"
+                                   code:29
+                               userInfo:nil];
+                    result.errorChain = @"clone route unavailable: the "
+                        @"compiler service selectors are missing";
                 }
                 if (cloneArch.length &&
                     [(id)_modelClass respondsToSelector:modelSelector] &&
@@ -1332,6 +1344,17 @@ static BOOL KRWDirectLoadClonedModel(
                         [self loadH12ClonedModelData:data tag:tag
                                               error:error];
                     if (cloned) return cloned;
+                    // The clone route failed: carry its error so the
+                    // transport string in the log shows it.
+                    if (error && *error) {
+                        result.loadError = *error;
+                        result.errorChain = KRWErrorChain(*error);
+                    } else {
+                        result.loadError = [NSError
+                            errorWithDomain:@"com.apple.appleneuralengine"
+                                       code:28
+                                   userInfo:nil];
+                    }
                     KRWAppendLoadJournal([NSString stringWithFormat:
                         @"CLONE_FALLBACK_FAILED seq=%lu tag=%@ error=%@",
                         (unsigned long)_sequence, tag,
