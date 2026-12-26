@@ -618,7 +618,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
     unsigned index = 0;
     for (NSString *part in [raw componentsSeparatedByString:@","]) {
         NSString *trimmed = [part stringByTrimmingCharactersInSet:
-            [NSCharacterSet.whitespaceAndNewlineCharacterSet]];
+            NSCharacterSet.whitespaceAndNewlineCharacterSet];
         if (!trimmed.length) continue;
         uint64_t staticAddress = strtoull(trimmed.UTF8String, NULL, 0);
         uint64_t runtimeAddress = staticAddress + slide;
