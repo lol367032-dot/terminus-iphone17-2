@@ -1,0 +1,31 @@
+name: build-ipa
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Terminus (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project Terminus.xcodeproj -scheme Terminus -configuration Release \
+            -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee build.log
+      - name: Package IPA
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          echo "app: $APP"
+          mkdir -p ipa/Payload
+          cp -r "$APP" ipa/Payload/
+          cd ipa && zip -qry ../Terminus.ipa Payload
+          ls -l ../Terminus.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terminus-ipa
+          path: Terminus.ipa

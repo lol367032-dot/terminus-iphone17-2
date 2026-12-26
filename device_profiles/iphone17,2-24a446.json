@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "machine": "iPhone17,2",
+  "build": "24A446",
+  "status": "derived-off-device",
+  "runtime_validated": false,
+  "templates_validated": false,
+  "kernel_sha256": "fa07057bf34f33af1ec26681ad0c87c13e5aaa548a300740eddb0e92876e5f95",
+  "kernelcache_img4_sha256": "b0a7f12c8e859c9706617b4cf84bbbd1b3dd66199b74eba5690ecf614dd8e6cb",
+  "firmware": {
+    "ipsw_url": "https://updates.cdn-apple.com/2026FallFCS/3741bcd4-e0a6-43a7-bac1-74f363efb9ab/iPhone17,2_27.0.1_24A446_Restore.ipsw",
+    "ipsw_sha256": "2b846dfd495f17eb074dacc6d892529df7f18587afdf930645747cd42286f538"
+  },
+  "addresses": {
+    "static_kernel_base": "0xfffffff00700c000ULL",
+    "image_size": "0x4994000ULL",
+    "text_exec_base": "0xfffffff00ab48000ULL",
+    "text_exec_probe_size": "0x100000ULL",
+    "trace_ring_base": "0xfffffff00b95ca80ULL",
+    "trace_ring_counter": "0xfffffff00b974a80ULL",
+    "scratch_base": "0xfffffff00b971a80ULL",
+    "scratch_size": "0x3000ULL",
+    "host_vm_info64_control_base": "0xfffffff00b708128ULL",
+    "host_vm_info64_data_base": "0xfffffff00b7f6030ULL",
+    "host_vm_info64_size": "0x1a0",
+    "bulk_read_control_base": "0xfffffff00b708218ULL",
+    "bulk_read_data_base": "0xfffffff00b7f62ccULL",
+    "bulk_read_flavor": "3",
+    "bulk_read_count": "4",
+    "bulk_read_ack_control_base": "0xfffffff00b708150ULL",
+    "bulk_read_ack_data_base": "0xfffffff00b7f61d0ULL",
+    "bulk_read_ack_flavor": "5",
+    "bulk_read_ack_count": "12"
+  },
+  "ane_interface": "com.apple.driver.AppleH16ANEInterface",
+  "evidence": {
+    "hwx_cpu_subtype": 9,
+    "read_sink_planes": [
+      237,
+      238
+    ],
+    "write_sink_planes": [
+      93,
+      94
+    ],
+    "read_post_object_link_offset": "0x2710",
+    "exact_bind_vector_offset": "0x160",
+    "ane_planar_helper": "0xfffffff008c75c80",
+    "ane_planar_immediate_caller": "0xfffffff008c747fc",
+    "ane_planar_consumer": "0xfffffff008c5e910",
+    "host_stats_signature": "0xfffffff00abc39fc",
+    "zero_map_count": 1,
+    "compiler_arch": "h17",
+    "clone_mlir_token": "h17g",
+    "derivation": "offsetfinder2 (c22dev) sur le kernelcache.release.iphone17 de iPhone17,2_27.0.1_24A446_Restore.ipsw, decompacte LZFSE a 0x37"
+  },
+  "templates": {
+    "read": {
+      "name": "read_s9_template",
+      "size": 65536,
+      "sha256": "87ded250e2962d0ca0831c8c9eb0a189481e6522b9f509feba7fcc4625a0ad91"
+    },
+    "write": {
+      "name": "write_max_template",
+      "size": 81920,
+      "sha256": "e42142a4703dc6f575eda8ce3b3044a77a4b35b51b22a731455c3585d188e280"
+    },
+    "exact_write": {
+      "name": "write_exact6_template",
+      "size": 81920,
+      "sha256": "8c176a4379c7c7ad30558ba5452c3f1f573f7b3bb430ddff48ae14a08cc8b636"
+    },
+    "zero": {
+      "name": "zero_s9_template",
+      "size": 65536,
+      "sha256": "9c04e4cff00cd8635cbf1cb25544193eb613a52d53461d7d3206fe166ff65cfe"
+    }
+  },
+  "capabilities": "0xfef",
+  "notes": [
+    "Capacabilites 0xfef (NoTargetZero, ecriture exacte directe) deduites statiquement : aucun carrier valide sur materiel pour le subtype 9 (A18 Pro).",
+    "read_s9_template / zero_s9_template sont des compiles generes ; write/exact restent des templates subtype 7 retargetes.",
+    "Si le chargement direct donne l'erreur 59 'bad program image', la cible requiert le transport compiler-clone (h17 / h17g).",
+    "Profil derive hors appareil : a valider sur l'appareil (KASLR -> KRW probe) avant de le considerer comme une cible supportee."
+  ]
+}
