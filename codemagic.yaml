@@ -2,25 +2,24 @@ workflows:
   ios-build:
     name: Build Terminus (unsigned IPA)
     scripts:
-      - name: Detect SDK
-        script: |
-          xcodebuild -version
-          xcodebuild -showsdks
-          SDK=$(xcodebuild -showsdks | awk '/-sdk iphoneos/ {print $NF}' | sed 's/.*iphoneos//' | sort -V | tail -1)
-          echo "highest iphoneos SDK: $SDK"
-          TARGET=27.0
-          if [ -z "$SDK" ]; then TARGET=26.0; fi
-          if [ -n "$SDK" ]; then
-            HIGH=$(echo "$SDK" | cut -d. -f1)
-            if [ "$HIGH" -lt 27 ]; then TARGET=$(echo "$SDK" | cut -d. -f1,2); fi
-          fi
-          echo "IPHONEOS_DEPLOYMENT_TARGET=$TARGET" >> "$BASH_ENV"
       - name: Build Terminus
         script: |
           set -o pipefail
+          xcodebuild -version
+          xcodebuild -showsdks
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || echo "")
+          echo "iphoneos SDK: $SDK"
+          TARGET=27.0
+          if [ -z "$SDK" ]; then
+            TARGET=26.0
+          else
+            HIGH=$(echo "$SDK" | cut -d. -f1)
+            if [ "$HIGH" -lt 27 ]; then TARGET=$(echo "$SDK" | cut -d. -f1,2); fi
+          fi
+          echo "IPHONEOS_DEPLOYMENT_TARGET=$TARGET"
           xcodebuild -project Terminus.xcodeproj -scheme Terminus -configuration Release \
             -sdk iphoneos -derivedDataPath build \
-            IPHONEOS_DEPLOYMENT_TARGET="$IPHONEOS_DEPLOYMENT_TARGET" \
+            IPHONEOS_DEPLOYMENT_TARGET="$TARGET" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             | tee build.log
       - name: Package IPA
