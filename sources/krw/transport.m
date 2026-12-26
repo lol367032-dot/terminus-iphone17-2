@@ -1310,6 +1310,17 @@ static BOOL KRWDirectLoadClonedModel(
                     NSSelectorFromString(@"modelAtURL:key:mpsConstants:");
                 SEL compileSelector =
                     NSSelectorFromString(@"compileModel:options:qos:error:");
+                if (!cloneArch.length) {
+                    KRWAppendLoadJournal([NSString stringWithFormat:
+                        @"CLONE_FALLBACK_UNSUPPORTED seq=%lu tag=%@ reason=no-arch",
+                        (unsigned long)_sequence, tag]);
+                } else if (![(id)_modelClass
+                        respondsToSelector:modelSelector] ||
+                           ![_client respondsToSelector:compileSelector]) {
+                    KRWAppendLoadJournal([NSString stringWithFormat:
+                        @"CLONE_FALLBACK_UNSUPPORTED seq=%lu tag=%@ reason=missing-selectors",
+                        (unsigned long)_sequence, tag]);
+                }
                 if (cloneArch.length &&
                     [(id)_modelClass respondsToSelector:modelSelector] &&
                     [_client respondsToSelector:compileSelector]) {

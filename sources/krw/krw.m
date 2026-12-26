@@ -931,6 +931,7 @@ static BOOL RelayBytesEqual(NSData *left, NSData *right,
                          value:(uint64_t)value
                          error:(NSError **)error;
 - (BOOL)runProofWithError:(NSError **)error;
+- (void)emitLoadJournalTail;
 - (BOOL)runComposedProofWithError:(NSError **)error;
 - (BOOL)runRelayProofWithError:(NSError **)error;
 - (BOOL)runSocketMbufProbeKeepingCarrier:(BOOL)keepCarrier
@@ -3431,6 +3432,38 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     return [self bootstrapRead64AtAddress:address value:value error:error];
 }
 
+- (void)emitLoadJournalTail {
+    // The ANE load journal lives in the app container: the host cannot
+    // read it (iOS 27 sandbox), so it is echoed into the log view.
+    NSURL *documents = [[[NSFileManager defaultManager]
+        URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask]
+        firstObject];
+    NSURL *url = [documents URLByAppendingPathComponent:
+        @"krw-load-journal.txt"];
+    NSString *text = [NSString stringWithContentsOfURL:url
+                                               encoding:NSUTF8StringEncoding
+                                                  error:NULL];
+    if (!text.length) {
+        [self emit:@"LOADJOURNAL (empty)"];
+        return;
+    }
+    NSArray<NSString *> *lines = [text componentsSeparatedByString:@"\n"];
+    NSUInteger total = lines.count;
+    NSUInteger tail = MIN(total, (NSUInteger)25);
+    for (NSUInteger i = total - tail; i < total; ++i) {
+        if (lines[i].length) {
+            [self emit:[NSString stringWithFormat:@"LOADJOURNAL %@",
+                lines[i]]];
+        }
+    }
+    for (NSString *line in lines) {
+        if ([line rangeOfString:@"CLONE"].location != NSNotFound) {
+            [self emit:[NSString stringWithFormat:@"LOADJOURNAL %@",
+                line]];
+        }
+    }
+}
+
 - (BOOL)bootstrapRead64AtAddress:(uint64_t)address
                             value:(uint64_t *)value
                             error:(NSError **)error {
@@ -3631,6 +3664,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     [self emit:[NSString stringWithFormat:
         @"KREAD RAW observed=%@ target=%@ bootstrap_restore=%d",
         Hex64(decoded), Hex64(address), _bootstrapRestoreOnly]];
+    [self emitLoadJournalTail];
 
     // Report which relay qwords the carrier load changed and whether an
     // expected value shows up anywhere in the copyout.  A read that lands
