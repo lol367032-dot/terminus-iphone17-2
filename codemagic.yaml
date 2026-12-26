@@ -33,4 +33,4 @@ workflows:
           cd ipa && zip -qry ../Terminus.ipa Payload
           ls -l ../Terminus.ipa
     artifacts:
-      - path: Terminus.ipa
+      - Terminus.ipa
