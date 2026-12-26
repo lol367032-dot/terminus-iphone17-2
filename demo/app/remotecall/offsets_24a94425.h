@@ -208,6 +208,7 @@ typedef enum {
     KRWDuoRemoteCallTargetUnsupported = 0,
     KRWDuoRemoteCallTarget24A94425,
     KRWDuoRemoteCallTarget24A446,
+    KRWDuoRemoteCallTargetX1Phone17_2,
 } KRWDuoRemoteCallTarget;
 
 static inline int KRWDuoSystemValueEquals(const char *name,
@@ -234,6 +235,9 @@ static inline KRWDuoRemoteCallTarget KRWDuoRemoteCallCurrentTarget(void)
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone19,2") &&
                    KRWDuoSystemValueEquals("kern.osversion", "24A446")) {
             target = KRWDuoRemoteCallTarget24A446;
+        } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone17,2") &&
+                   KRWDuoSystemValueEquals("kern.osversion", "24A446")) {
+            target = KRWDuoRemoteCallTargetX1Phone17_2;
         } else {
             target = KRWDuoRemoteCallTargetUnsupported;
         }
@@ -256,6 +260,21 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
             offsets.allproc = UINT64_C(0xfffffe000b7c8840);
             offsets.pid_hash_descriptor = UINT64_C(0xfffffe000b87f948);
             offsets.platform_task_policy = UINT64_C(0xfffffe0007ee4d88);
+        });
+        return &offsets;
+    }
+    if (target == KRWDuoRemoteCallTargetX1Phone17_2) {
+        static dispatch_once_t once;
+        static KRWDuoRemoteCallOffsets offsets;
+        dispatch_once(&once, ^{
+            offsets = kKRWDuoRemoteCallOffsets24A94425;
+            // Measured on this device: the process-list probe walks
+            // the candidate until it finds a printable p_comm and a
+            // plausible p_pid, and the PID lookup confirms the hash
+            // descriptor against this process's own entry.
+            offsets.allproc = UINT64_C(0xfffffff00b7c8840);
+            offsets.pid_hash_descriptor = UINT64_C(0xfffffff00b87f948);
+            offsets.platform_task_policy = UINT64_C(0xfffffff007ee4d88);
         });
         return &offsets;
     }

@@ -1,4 +1,6 @@
 #import "krw.h"
+#import "remotecall/duo_milestone.h"
+#import "remotecall/duo_worker_io.h"
 
 #import <UIKit/UIKit.h>
 #import <stdlib.h>
@@ -359,6 +361,53 @@ static uint64_t RCResolveProcHead(uint64_t raw, uint32_t *pidOut,
     return KRWStatusOK;
 }
 
+- (int)runDuoRemotecall
+{
+    if (!krw_duo_remotecall_milestone_is_supported()) {
+        [self append:@"duo harness reports no support for this "
+                         @"machine/build"];
+        return KRWStatusNotReady;
+    }
+    RCDuoWorkerIOPrepareLocalToken();
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        RCDuoWorkerIOServer();
+    });
+
+    RCDuoWorkerIO io = {.fd = -1};
+    NSError *error = nil;
+    if (!RCDuoWorkerIOConnect(&io, NULL, &error)) {
+        [self append:[NSString stringWithFormat:
+            @"worker connect failed: %@",
+            error.localizedDescription ?: @"unknown"]];
+        return KRWStatusPrimitiveFailed;
+    }
+    if (!krw_duo_attach_worker_io(&io, &error)) {
+        [self append:[NSString stringWithFormat:
+            @"worker attach failed: %@",
+            error.localizedDescription ?: @"unknown"]];
+        RCDuoWorkerIOClose(&io);
+        return KRWStatusPrimitiveFailed;
+    }
+    BOOL passed = krw_duo_remote_call(^(NSInteger stage) {
+        [self append:[NSString stringWithFormat:@"duo stage %ld",
+            (long)stage]];
+    }, ^(NSString *line) {
+        [self append:line];
+    }, &error);
+    krw_duo_detach_worker_io();
+    if (io.fd >= 0 && !krw_duo_worker_io_quarantined()) {
+        RCDuoWorkerIOQuiesce(&io, NULL);
+        RCDuoWorkerIOClose(&io);
+    }
+    if (!passed) {
+        [self append:[NSString stringWithFormat:
+            @"duo remote call failed: %@",
+            error.localizedDescription ?: @"unknown"]];
+        return KRWStatusVerificationFailed;
+    }
+    return KRWStatusOK;
+}
+
 - (void)run
 {
     if (self.running) return;
@@ -410,6 +459,20 @@ static uint64_t RCResolveProcHead(uint64_t raw, uint32_t *pidOut,
             }
             [self appendStage:@"PASS"];
             [self append:@"Bulk public API read passed."];
+            [self finish:KRWStatusOK];
+            return;
+        }
+        if ([arguments containsObject:@"--duo"]) {
+            [self setRunTitle:@"TESTING"];
+            [self appendStage:@"2/2  duo remote call"];
+            int duoStatus = [self runDuoRemotecall];
+            if (duoStatus != KRWStatusOK) {
+                [self appendStage:@"FAIL"];
+                [self finish:duoStatus];
+                return;
+            }
+            [self appendStage:@"PASS"];
+            [self append:@"Duo remote call finished."];
             [self finish:KRWStatusOK];
             return;
         }

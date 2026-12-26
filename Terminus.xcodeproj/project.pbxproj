@@ -33,14 +33,14 @@
 		A10000000000000000000025 /* grabkernel.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003A /* grabkernel.m */; };
 		A10000000000000000000026 /* utils.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003B /* utils.m */; };
 		A10000000000000000000027 /* partial.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003F /* partial.m */; };
-		A1000000000000000000003A /* bulk_session_lease.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005A /* bulk_session_lease.m */; };
-		A1000000000000000000003B /* demo_target.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005B /* demo_target.m */; };
-		A1000000000000000000003C /* rc_compat.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005C /* rc_compat.m */; };
-		A1000000000000000000003D /* remotecall.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005D /* remotecall.m */; };
-		A1000000000000000000003E /* demo_run.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005E /* demo_run.m */; };
-		A1000000000000000000003F /* duo_milestone.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005F /* duo_milestone.m */; };
-		A10000000000000000000040 /* duo_worker_io.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000060 /* duo_worker_io.m */; };
-		A10000000000000000000041 /* preflight.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000061 /* preflight.m */; };
+		A1000000000000000000005A /* bulk_session_lease.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005A /* bulk_session_lease.m */; };
+		A1000000000000000000005B /* demo_target.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005B /* demo_target.m */; };
+		A1000000000000000000005C /* rc_compat.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005C /* rc_compat.m */; };
+		A1000000000000000000005D /* remotecall.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005D /* remotecall.m */; };
+		A1000000000000000000005E /* demo_run.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005E /* demo_run.m */; };
+		A1000000000000000000005F /* duo_milestone.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005F /* duo_milestone.m */; };
+		A10000000000000000000060 /* duo_worker_io.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000060 /* duo_worker_io.m */; };
+		A10000000000000000000061 /* preflight.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000061 /* preflight.m */; };
 		/* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -335,14 +335,14 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-								A1000000000000000000003A /* bulk_session_lease.m in Sources */,
-				A1000000000000000000003B /* demo_target.m in Sources */,
-				A1000000000000000000003C /* rc_compat.m in Sources */,
-				A1000000000000000000003D /* remotecall.m in Sources */,
-				A1000000000000000000003E /* demo_run.m in Sources */,
-				A1000000000000000000003F /* duo_milestone.m in Sources */,
-				A10000000000000000000040 /* duo_worker_io.m in Sources */,
-				A10000000000000000000041 /* preflight.m in Sources */,
+								A1000000000000000000005A /* bulk_session_lease.m in Sources */,
+				A1000000000000000000005B /* demo_target.m in Sources */,
+				A1000000000000000000005C /* rc_compat.m in Sources */,
+				A1000000000000000000005D /* remotecall.m in Sources */,
+				A1000000000000000000005E /* demo_run.m in Sources */,
+				A1000000000000000000005F /* duo_milestone.m in Sources */,
+				A10000000000000000000060 /* duo_worker_io.m in Sources */,
+				A10000000000000000000061 /* preflight.m in Sources */,
 A10000000000000000000001 /* main.m in Sources */,
 				A10000000000000000000002 /* krw.m in Sources */,
 				A10000000000000000000020 /* hwx_layout.m in Sources */,
