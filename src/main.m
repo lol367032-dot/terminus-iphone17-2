@@ -1,6 +1,7 @@
 #import "krw.h"
 
 #import <UIKit/UIKit.h>
+#import <string.h>
 #import <sys/sysctl.h>
 
 static NSString *SystemValue(const char *name)
@@ -149,6 +150,67 @@ static NSString *SystemValue(const char *name)
     });
 }
 
+static NSString *HexBytes(const void *bytes, size_t length) {
+    const uint8_t *values = (const uint8_t *)bytes;
+    NSMutableString *text =
+        [NSMutableString stringWithCapacity:length * 2];
+    for (size_t index = 0; index < length; ++index) {
+        [text appendFormat:@"%02x", values[index]];
+    }
+    return text;
+}
+
+- (int)runBulkAPIProof
+{
+    // Everything below goes through the public API only: the duo
+    // harness consumes krw_kreadbuf() with an open bulk session.
+    int status = krw_kread_bulk_session_begin();
+    if (status != KRWStatusOK) {
+        [self append:[NSString stringWithFormat:
+            @"bulk session begin failed: %@", krw_last_error()]];
+        return status;
+    }
+    [self append:@"KRW_API bulk session opened through the public API."];
+
+    KRWInfo info = krw_info();
+    uint8_t first[16] = {0};
+    uint8_t second[16] = {0};
+    status = krw_kreadbuf(info.kernelBase, first, sizeof(first));
+    if (status == KRWStatusOK) {
+        status = krw_kreadbuf(info.kernelBase + sizeof(first),
+                             second, sizeof(second));
+    }
+    uint32_t magic = 0;
+    memcpy(&magic, first, sizeof(magic));
+    BOOL magicOK = magic == UINT32_C(0xfeedfacf);
+    [self append:[NSString stringWithFormat:
+        @"KRW_API kreadbuf kernel_base=%#llx bytes=%@",
+        info.kernelBase, HexBytes(first, sizeof(first))]];
+    [self append:[NSString stringWithFormat:
+        @"KRW_API kreadbuf kernel_base+16 bytes=%@",
+        HexBytes(second, sizeof(second))]];
+
+    int endStatus = krw_kread_bulk_session_end();
+    if (endStatus != KRWStatusOK) {
+        [self append:[NSString stringWithFormat:
+            @"bulk session end failed: %@", krw_last_error()]];
+        return endStatus;
+    }
+    [self append:@"KRW_API bulk session closed."];
+    if (status != KRWStatusOK) {
+        [self append:[NSString stringWithFormat:@"kreadbuf failed: %@",
+            krw_last_error()]];
+        return status;
+    }
+    if (!magicOK) {
+        [self append:[NSString stringWithFormat:
+            @"kernel magic mismatch: 0x%08x", magic]];
+        return KRWStatusVerificationFailed;
+    }
+    [self append:@"KRW_API bulk public read PASS magic=0xfeedfacf"];
+    return KRWStatusOK;
+}
+
 - (void)run
 {
     if (self.running) return;
@@ -186,6 +248,21 @@ static NSString *SystemValue(const char *name)
             [self appendStage:@"FAIL"];
             [self append:krw_last_error() ?: @"Initialization failed."];
             [self finish:status];
+            return;
+        }
+
+        if ([arguments containsObject:@"--bulk-api-proof"]) {
+            [self setRunTitle:@"TESTING"];
+            [self appendStage:@"2/2  bulk public API read"];
+            int bulkStatus = [self runBulkAPIProof];
+            if (bulkStatus != KRWStatusOK) {
+                [self appendStage:@"FAIL"];
+                [self finish:bulkStatus];
+                return;
+            }
+            [self appendStage:@"PASS"];
+            [self append:@"Bulk public API read passed."];
+            [self finish:KRWStatusOK];
             return;
         }
 
