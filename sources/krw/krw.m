@@ -2285,7 +2285,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     NSString *writeStatus =
         (self.capabilities & KRWCapabilityArbitraryMappedWrite) ?
         @"ready" : @"unsealed";
-    [self emit:@"PATCH_MARKER v4 bulk-api"];
+    [self emit:@"PATCH_MARKER v5 proc-list"];
     [self emit:[NSString stringWithFormat:
         @"KASLR PASS slide=%@ base=%@ scratch=%@ qos=%u exact_store=%@ fixed_copyout_relay=ready",
         Hex64(slide), Hex64(base), Hex64(scratch), _transport.qos,

@@ -1,6 +1,7 @@
 #import "krw.h"
 
 #import <UIKit/UIKit.h>
+#import <stdlib.h>
 #import <string.h>
 #import <sys/sysctl.h>
 
@@ -211,6 +212,153 @@ static NSString *HexBytes(const void *bytes, size_t length) {
     return KRWStatusOK;
 }
 
+static BOOL RCReadKernelBytes(uint64_t address, void *output,
+                              size_t size) {
+    return krw_kreadbuf(address, output, size) == KRWStatusOK;
+}
+
+static BOOL RCPrintableName(NSString *name) {
+    if (!name.length || name.length > 20) return NO;
+    for (NSUInteger index = 0; index < name.length; ++index) {
+        unichar c = [name characterAtIndex:index];
+        if (c < 0x20 || c > 0x7e) return NO;
+    }
+    return YES;
+}
+
+static NSString *RCProcName(uint64_t proc) {
+    char name[17] = {0};
+    if (!RCReadKernelBytes(proc + 0x56d, name, sizeof(name) - 1)) {
+        return @"?";
+    }
+    return [NSString stringWithUTF8String:name] ?: @"?";
+}
+
+// The raw list head is a tagged pointer: try the plausible readings
+// and keep the one that yields a real process name and PID.
+static uint64_t RCResolveProcHead(uint64_t raw, uint32_t *pidOut,
+                                NSString **nameOut) {
+    const uint64_t forms[4] = {
+        raw,
+        (raw & 0x0000ffffffffffffULL) | 0xffff000000000000ULL,
+        (raw & 0x0000ffffffffffffULL) | 0xffff800000000000ULL,
+        raw & 0x0000ffffffffffffULL,
+    };
+    for (NSUInteger index = 0; index < 4; ++index) {
+        uint64_t candidate = forms[index];
+        if (!candidate) continue;
+        uint64_t normalized = candidate | 0x0f00000000000000ULL;
+        if ((normalized & 0xffff800000000000ULL) !=
+            0xffff800000000000ULL) {
+            continue;
+        }
+        uint32_t pid = 0;
+        if (!RCReadKernelBytes(candidate + 0x60, &pid, sizeof(pid))) {
+            continue;
+        }
+        if (pid == 0 || pid > 100000) continue;
+        NSString *name = RCProcName(candidate);
+        if (!RCPrintableName(name)) continue;
+        if (pidOut) *pidOut = pid;
+        if (nameOut) *nameOut = name;
+        return candidate;
+    }
+    return 0;
+}
+
+- (int)runProcListProbe
+{
+    NSString *raw = [NSProcessInfo.processInfo.environment
+        objectForKey:@"KRW_ALLPROC_CANDIDATES"];
+    if (!raw.length) {
+        // The duo's values for both supported builds, shifted by the VM
+        // difference this kernel uses (0xfffffff0... here against
+        // 0xfffffe00... in the duo table), plus the unshifted values.
+        raw = @"0xfffffff00b7c8840,0xfffffff00b7cc840,"
+              @"0xfffffe000b7c8840,0xfffffe000b7cc840";
+    }
+    NSArray<NSString *> *parts =
+        [raw componentsSeparatedByString:@","];
+    KRWInfo info = krw_info();
+    uint64_t slide = info.kernelSlide;
+
+    int status = krw_kread_bulk_session_begin();
+    if (status != KRWStatusOK) {
+        [self append:[NSString stringWithFormat:
+            @"bulk session begin failed: %@", krw_last_error()]];
+        return status;
+    }
+
+    for (NSString *part in parts) {
+        NSString *trimmed = [part stringByTrimmingCharactersInSet:
+            NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (!trimmed.length) continue;
+        uint64_t candidate = strtoull(trimmed.UTF8String, NULL, 0);
+        uint64_t address = candidate + slide;
+        uint64_t head = 0;
+        if (!RCReadKernelBytes(address, &head, sizeof(head))) {
+            [self append:[NSString stringWithFormat:
+                @"candidate %@ read failed: %@", trimmed,
+                krw_last_error()]];
+            continue;
+        }
+        uint32_t headPID = 0;
+        NSString *headName = nil;
+        uint64_t proc = RCResolveProcHead(head, &headPID, &headName);
+        [self append:[NSString stringWithFormat:
+            @"candidate %@ runtime=%#llx head=%#llx resolved=%#llx "
+            @"name=%@ pid=%u", trimmed, address, head, proc, headName,
+            headPID]];
+        if (!proc) continue;
+        unsigned printed = 0;
+        for (unsigned index = 0; index < 64; ++index) {
+            uint32_t pid = 0;
+            uint64_t next = 0;
+            if (!RCReadKernelBytes(proc + 0x60, &pid, sizeof(pid)) ||
+                !RCReadKernelBytes(proc, &next, sizeof(next))) {
+                break;
+            }
+            [self append:[NSString stringWithFormat:
+                @"  proc[%u] name=%@ pid=%u next=%#llx", index,
+                RCProcName(proc), pid, next]];
+            ++printed;
+            uint64_t following = 0;
+            const uint64_t forms[4] = {
+                next,
+                (next & 0x0000ffffffffffffULL) | 0xffff000000000000ULL,
+                (next & 0x0000ffffffffffffULL) | 0xffff800000000000ULL,
+                next & 0x0000ffffffffffffULL,
+            };
+            for (NSUInteger form = 0; form < 4; ++form) {
+                uint64_t normalized = forms[form] | 0x0f00000000000000ULL;
+                if (!forms[form] ||
+                    (normalized & 0xffff800000000000ULL) !=
+                        0xffff800000000000ULL) {
+                    continue;
+                }
+                uint32_t testPID = 0;
+                NSString *testName = nil;
+                if (RCResolveProcHead(forms[form], &testPID, &testName)) {
+                    following = forms[form];
+                    break;
+                }
+            }
+            if (!following || following == proc) break;
+            proc = following;
+        }
+        [self append:[NSString stringWithFormat:
+            @"  candidate %@ walked %u entries", trimmed, printed]];
+    }
+
+    int endStatus = krw_kread_bulk_session_end();
+    if (endStatus != KRWStatusOK) {
+        [self append:[NSString stringWithFormat:
+            @"bulk session end failed: %@", krw_last_error()]];
+        return endStatus;
+    }
+    return KRWStatusOK;
+}
+
 - (void)run
 {
     if (self.running) return;
@@ -252,6 +400,20 @@ static NSString *HexBytes(const void *bytes, size_t length) {
         }
 
         if ([arguments containsObject:@"--bulk-api-proof"]) {
+        if ([arguments containsObject:@"--proc-list-probe"]) {
+            [self setRunTitle:@"TESTING"];
+            [self appendStage:@"2/2  process list probe"];
+            int probeStatus = [self runProcListProbe];
+            if (probeStatus != KRWStatusOK) {
+                [self appendStage:@"FAIL"];
+                [self finish:probeStatus];
+                return;
+            }
+            [self appendStage:@"PASS"];
+            [self append:@"Process list probe finished."];
+            [self finish:KRWStatusOK];
+            return;
+        }
             [self setRunTitle:@"TESTING"];
             [self appendStage:@"2/2  bulk public API read"];
             int bulkStatus = [self runBulkAPIProof];
