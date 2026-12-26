@@ -3776,7 +3776,13 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         NSData *relayRearmed = resetCurrent && resetLast ?
             HostVMInfo64Copy(1, &hostReturn, &hostCount) : nil;
         controlsRearmed = relayRearmed != nil;
-        if (h12NativeReadCarrier && relayRearmed) {
+        // Every composed restore publishes the same bookkeeping words, so
+        // the frozen pre-read comparison cannot succeed for any of them.
+        // Upstream re-freezes and compares two adjacent frozen snapshots
+        // for the H12 native carrier; the composed and read-only rows
+        // publish the same words and need the same treatment.
+        if ((h12NativeReadCarrier || profileReadOnly ||
+             UsesComposedExactWrite(_profile)) && relayRearmed) {
             // The composed restore loads themselves publish fresh H11
             // bookkeeping into +0xa0/+0xa8/+0xc0.  Those words therefore
             // cannot equal the frozen pre-read snapshot.  Resetting the
