@@ -247,6 +247,23 @@ static NSString *ComposedExactWriteRoute(const KRWTargetProfile *profile) {
         @"h18_zero_max" : @"h12_zero_max";
 }
 
+/* A carrier that loads cleanly is a shape upstream only accepts for the H12
+ * and H18 families, where the parser returns a live program after processing
+ * the malicious PlanarMap pair.  A carrier family with no pinned shape yet
+ * can be measured the same way: let the load complete, report the observed
+ * shape, and let the readback that follows decide whether the store landed.
+ * KRW_ALLOW_COMPLETED_LOAD=1 turns that on for the probe; the default keeps
+ * upstream's pinned post-store reject. */
+static BOOL KRWAcceptsCompletedLoad(KRWModelLoadResult *result) {
+    if (!result || result.exceptionRaised || !result.loaded ||
+        result.programHandle == 0 || result.loadError) {
+        return NO;
+    }
+    NSString *value =
+        NSProcessInfo.processInfo.environment[@"KRW_ALLOW_COMPLETED_LOAD"];
+    return [value boolValue];
+}
+
 static uint64_t ElapsedMilliseconds(uint64_t startTicks) {
     if (!startTicks) return 0;
     static mach_timebase_info_data_t timebase;
@@ -2469,7 +2486,13 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         _profile->zeroMapCount == 1 && !result.exceptionRaised &&
         result.loaded && result.programHandle != 0 &&
         result.numInputs == 8 && result.numOutputs == 1 && !result.loadError;
-    if (!h12Completed &&
+    BOOL completedAllowed = KRWAcceptsCompletedLoad(result);
+    [self emit:[NSString stringWithFormat:
+        @"zero64 transport loaded=%d exception=%d handle=%llu inputs=%u outputs=%u error=%@ completed_allowed=%d",
+        result.loaded, result.exceptionRaised, result.programHandle,
+        result.numInputs, result.numOutputs,
+        result.errorChain ?: @"missing-result", completedAllowed]];
+    if (!h12Completed && !completedAllowed &&
         ![self expectedFailResult:result op:@"zero64" error:error]) return NO;
     if (loadResult) *loadResult = result;
     [self emit:[NSString stringWithFormat:
@@ -2562,7 +2585,8 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     BOOL h18Completed = _profile->zeroMapCount == 2 &&
         !result.exceptionRaised && result.loaded && result.programHandle != 0 &&
         result.numInputs == 7 && result.numOutputs == 1;
-    if (!h18Completed &&
+    BOOL completedAllowed = KRWAcceptsCompletedLoad(result);
+    if (!h18Completed && !completedAllowed &&
         ![self expectedFailResult:result op:@"write64_max" error:error]) return NO;
     if (loadResult) *loadResult = result;
     if (!_suppressLogging) {
@@ -3172,7 +3196,8 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         _profile->zeroMapCount == 2 && result &&
         !result.exceptionRaised && result.loaded && result.programHandle != 0 &&
         result.numInputs == 16 && result.numOutputs == 2 && !result.loadError;
-    if (!result || (!h18Completed &&
+    BOOL completedAllowed = KRWAcceptsCompletedLoad(result);
+    if (!result || (!h18Completed && !completedAllowed &&
         ![self expectedFailResult:result op:@"write64_exact" error:error])) {
         _exactScratchReady = NO;
         if (!result && error && !*error) {
