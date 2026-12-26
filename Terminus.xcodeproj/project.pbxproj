@@ -11,6 +11,8 @@
 		A10000000000000000000002 /* krw.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* krw.m */; };
 		A10000000000000000000003 /* transport.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* transport.m */; };
 		A10000000000000000000005 /* read_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* read_template.hwx */; };
+		A100000000000000000000000000000000000000000041 /* zero_s9_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000000000000000000000000043 /* zero_s9_template.hwx */; };
+		A100000000000000000000000000000000000000000040 /* read_s9_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000000000000000000000000042 /* read_s9_template.hwx */; };
 		A10000000000000000000006 /* write_max_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* write_max_template.hwx */; };
 		A10000000000000000000007 /* zero_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* zero_template.hwx */; };
 		A10000000000000000000008 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* UIKit.framework */; };
@@ -33,6 +35,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		A200000000000000000000000000000000000000000043 /* zero_s9_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; path = zero_s9_template.hwx; sourceTree = "<group>"; };
+		A200000000000000000000000000000000000000000042 /* read_s9_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; path = read_s9_template.hwx; sourceTree = "<group>"; };
 		A20000000000000000000001 /* main.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
 		A20000000000000000000002 /* krw.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = krw.m; sourceTree = "<group>"; };
 		A20000000000000000000003 /* transport.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = transport.m; sourceTree = "<group>"; };
@@ -160,6 +164,8 @@
 		A40000000000000000000006 /* resources */ = {
 			isa = PBXGroup;
 			children = (
+				A200000000000000000000000000000000000000000043 /* zero_s9_template.hwx */,
+				A200000000000000000000000000000000000000000042 /* read_s9_template.hwx */,
 				A20000000000000000000009 /* read_template.hwx */,
 				A2000000000000000000000A /* write_max_template.hwx */,
 				A2000000000000000000000F /* write_exact6_template.hwx */,
@@ -245,6 +251,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A100000000000000000000000000000000000000000041 /* zero_s9_template.hwx in Resources */,
+				A100000000000000000000000000000000000000000040 /* read_s9_template.hwx in Resources */,
 				A10000000000000000000005 /* read_template.hwx in Resources */,
 				A10000000000000000000006 /* write_max_template.hwx in Resources */,
 				A1000000000000000000000A /* write_exact6_template.hwx in Resources */,
