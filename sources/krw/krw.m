@@ -6529,6 +6529,13 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             containsObject:@"--relay-proof"]) {
         return [self runRelayProofWithError:error];
     }
+    if ([NSProcessInfo.processInfo.arguments
+            containsObject:@"--bulk-proof"]) {
+        // Upstream's acknowledged bulk cache session: the read goes
+        // through a host_statistics trap after the write primitive
+        // redirects the cache, so no read carrier is involved.
+        return [self runBulkProbeWithError:error];
+    }
     const BOOL writeCapable =
         (self.capabilities & KRWCapabilityArbitraryMappedWrite) != 0;
     if (!self.ready || (writeCapable && !_exactScratchReady)) {
