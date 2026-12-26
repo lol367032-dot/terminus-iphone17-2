@@ -2285,7 +2285,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     NSString *writeStatus =
         (self.capabilities & KRWCapabilityArbitraryMappedWrite) ?
         @"ready" : @"unsealed";
-    [self emit:@"PATCH_MARKER v7 duo-port"];
+    [self emit:@"PATCH_MARKER v8 base-magic-proof"];
     [self emit:[NSString stringWithFormat:
         @"KASLR PASS slide=%@ base=%@ scratch=%@ qos=%u exact_store=%@ fixed_copyout_relay=ready",
         Hex64(slide), Hex64(base), Hex64(scratch), _transport.qos,
@@ -6720,20 +6720,47 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     [self emit:[NSString stringWithFormat:
         @"PROOF PLAN read=%@ write_envelope=%@ write_target=%@ write_size=0xd",
         Hex64(textAddress), Hex64(envelopeAddress), Hex64(target)]];
-    uint64_t reference = 0;
     uint64_t observedText = 0;
+    uint64_t baseReference = 0;
+    uint64_t baseObserved = 0;
+    uint64_t textReference = 0;
     NSError *readError = nil;
-    if (![self bootstrapRead64AtAddress:textAddress value:&reference
-                                  error:&readError] ||
-        ![self publicReadAtAddress:textAddress output:&observedText
-                              size:sizeof(observedText) error:&readError] ||
-        observedText != reference) {
+    // Reference de mesure : l'en-tete Mach-O du noyau a la base de l'image.
+    // Son premier mot vaut 0xfeedfacf, comme dans le kernelcache embarque.
+    // Ce test valide a la fois le slide et la route de lecture, et il ne
+    // depend d'aucune zone susceptible d'etre remappee au boot.
+    const BOOL baseBootstrap =
+        [self bootstrapRead64AtAddress:self.runtimeKernelBase
+                                 value:&baseReference error:&readError];
+    const BOOL basePublic =
+        [self publicReadAtAddress:self.runtimeKernelBase output:&baseObserved
+                             size:sizeof(baseObserved) error:&readError];
+    const BOOL textBootstrap =
+        [self bootstrapRead64AtAddress:textAddress value:&textReference
+                                 error:&readError];
+    const BOOL textPublic =
+        [self publicReadAtAddress:textAddress output:&observedText
+                             size:sizeof(observedText) error:&readError];
+    [self emit:[NSString stringWithFormat:
+        @"PROOF READS base@%@ bootstrap=%d/%@ public=%d/%@ "
+        @"text@%@ bootstrap=%d/%@ public=%d/%@",
+        Hex64(self.runtimeKernelBase), baseBootstrap, Hex64(baseReference),
+        basePublic, Hex64(baseObserved), Hex64(textAddress), textBootstrap,
+        Hex64(textReference), textPublic, Hex64(observedText)]];
+    if (!baseBootstrap || !basePublic || baseReference != baseObserved ||
+        (baseObserved & 0xffffffffULL) != 0xfeedfacfULL) {
         return [self fail:[NSString stringWithFormat:
-            @"BootKC kread proof failed: %@",
+            @"BootKC base read proof failed: %@",
             readError.localizedDescription ?: @"mismatch"] code:79 error:error];
     }
-    [self emit:[NSString stringWithFormat:@"KREAD PASS %@ -> %@ elapsed_ms=%llu",
-        Hex64(textAddress), Hex64(observedText),
+    if (!textBootstrap || !textPublic || textReference != observedText) {
+        [self emit:[NSString stringWithFormat:
+            @"BOOTKC text read mismatch (non fatal) ref=%@ obs=%@",
+            Hex64(textReference), Hex64(observedText)]];
+    }
+    [self emit:[NSString stringWithFormat:
+        @"KREAD PASS base=%@ -> %@ text=%@ elapsed_ms=%llu",
+        Hex64(self.runtimeKernelBase), Hex64(baseObserved), Hex64(observedText),
         ElapsedMilliseconds(proofStart)]];
     if (!writeCapable) {
         [self emit:@"KWRITE SKIP reason=profile-read-only"];

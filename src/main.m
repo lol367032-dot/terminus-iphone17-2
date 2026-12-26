@@ -614,6 +614,22 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             @"GLOBAL bulk session begin failed: %@", krw_last_error()]];
         return status;
     }
+    // Garde-fou : sans en-tete Mach-O valide a la base de l'image, le
+    // slide ou la route de lecture ne sont pas fiables, et dereferencer
+    une valeur arbitraire pourrait tuer le noyau.  On abandonne
+    // avant tout dereferencement.
+    uint64_t kernelMagic = 0;
+    int magicStatus = krw_kreadbuf(info.kernelBase, &kernelMagic,
+                                      sizeof(kernelMagic));
+    [self append:[NSString stringWithFormat:
+        @"GLOBAL guard kernel_base=%@ magic=0x%08x status=%d slide=0x%llx",
+        [NSString stringWithFormat:@"%#llx", info.kernelBase],
+        (uint32_t)(kernelMagic & 0xffffffffULL), magicStatus, slide]];
+    if (magicStatus != KRWStatusOK ||
+        (kernelMagic & 0xffffffffULL) != 0xfeedfacfULL) {
+        [self append:@"GLOBAL probe aborted: kernel base magic invalid"];
+        return KRWStatusVerificationFailed;
+    }
 
     unsigned index = 0;
     for (NSString *part in [raw componentsSeparatedByString:@","]) {
