@@ -209,7 +209,6 @@ typedef enum {
     KRWDuoRemoteCallTarget24A94425,
     KRWDuoRemoteCallTarget24A446,
     KRWDuoRemoteCallTargetX1Phone17_2,
-    KRWDuoRemoteCallTargetX1Phone17_2,
 } KRWDuoRemoteCallTarget;
 
 static inline int KRWDuoSystemValueEquals(const char *name,
@@ -236,9 +235,6 @@ static inline KRWDuoRemoteCallTarget KRWDuoRemoteCallCurrentTarget(void)
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone19,2") &&
                    KRWDuoSystemValueEquals("kern.osversion", "24A446")) {
             target = KRWDuoRemoteCallTarget24A446;
-        } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone17,2") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24A446")) {
-            target = KRWDuoRemoteCallTargetX1Phone17_2;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone17,2") &&
                    KRWDuoSystemValueEquals("kern.osversion", "24A446")) {
             target = KRWDuoRemoteCallTargetX1Phone17_2;
@@ -272,25 +268,11 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
         static KRWDuoRemoteCallOffsets offsets;
         dispatch_once(&once, ^{
             offsets = kKRWDuoRemoteCallOffsets24A94425;
-            // Measured on this device: the process-list probe walks
-            // the candidate until it finds a printable p_comm and a
-            // plausible p_pid, and the PID lookup confirms the hash
-            // descriptor against this process's own entry.
-            offsets.allproc = UINT64_C(0xfffffff00b7c8840);
-            offsets.pid_hash_descriptor = UINT64_C(0xfffffff00b87f948);
-            offsets.platform_task_policy = UINT64_C(0xfffffff007ee4d88);
-        });
-        return &offsets;
-    }
-    if (target == KRWDuoRemoteCallTargetX1Phone17_2) {
-        static dispatch_once_t once;
-        static KRWDuoRemoteCallOffsets offsets;
-        dispatch_once(&once, ^{
-            offsets = kKRWDuoRemoteCallOffsets24A94425;
-            // Measured on this device: the process-list probe walks
-            // the candidate until it finds a printable p_comm and a
-            // plausible p_pid, and the PID lookup confirms the hash
-            // descriptor against this process's own entry.
+            // NOT measured on this device.  These are the iPhone19,2
+            // values translated by +2^48; the process-list probe read
+            // 0 at allproc+slide (it lands in __bss), so the layout of
+            // this kernel differs and the address must be derived from
+            // the kernel code before any of these offsets is trusted.
             offsets.allproc = UINT64_C(0xfffffff00b7c8840);
             offsets.pid_hash_descriptor = UINT64_C(0xfffffff00b87f948);
             offsets.platform_task_policy = UINT64_C(0xfffffff007ee4d88);
