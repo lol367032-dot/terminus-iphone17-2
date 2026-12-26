@@ -736,38 +736,62 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                 0xfffffc0000000000ULL) {
                 continue;
             }
-            uint8_t window[0x90];
+            uint8_t window[0x800];
             memset(window, 0, sizeof(window));
             int windowStatus = krw_kreadbuf(objectBase, window, sizeof(window));
-            NSMutableString *hex = [NSMutableString string];
-            if (windowStatus == KRWStatusOK) {
-                for (unsigned b = 0; b < sizeof(window); ++b) {
-                    [hex appendFormat:@"%02x", window[b]];
-                }
-            }
             [self append:[NSString stringWithFormat:
-                @"HASH[%u] object(back=%u)=%@ read=%d bytes=%@", index, back,
+                @"HASH[%u] object(back=%u)=%@ read=%d size=0x%zx", index, back,
                 [NSString stringWithFormat:@"%#llx", objectBase], windowStatus,
-                hex]];
+                sizeof(window)]];
             if (windowStatus != KRWStatusOK) {
                 continue;
             }
+            // 1. mots 32 bits egaux au PID cherche
             for (unsigned off = 0; off + 4 <= sizeof(window); off += 4) {
                 uint32_t word = 0;
                 memcpy(&word, window + off, 4);
-                if (word == 0 || word > 100000) {
+                if (word != wanted) {
                     continue;
                 }
                 [self append:[NSString stringWithFormat:
-                    @"HASH[%u] object(back=%u) +%#x = %u", index, back, off,
-                    word]];
+                    @"HASH[%u] object(back=%u) pid_word at +%#x = %u", index, back,
+                    off, word]];
             }
-            char name[17] = {0};
-            if (krw_kreadbuf(objectBase + 0x56d, name, 16) == KRWStatusOK) {
-                NSString *label = [NSString stringWithUTF8String:name] ?: @"?";
+            // 2. chaines ASCII
+            unsigned runStart = 0;
+            for (unsigned b = 0; b <= sizeof(window); ++b) {
+                int printable = 0;
+                if (b < sizeof(window)) {
+                    int c = window[b];
+                    printable = (c >= 32 && c < 127) ? 1 : 0;
+                }
+                if (!printable) {
+                    if (b - runStart >= 4) {
+                        char run[65];
+                        memset(run, 0, sizeof(run));
+                        memcpy(run, window + runStart,
+                               MIN((size_t)(b - runStart), sizeof(run) - 1));
+                        [self append:[NSString stringWithFormat:
+                            @"HASH[%u] object(back=%u) ascii at +%#x = %s", index,
+                            back, runStart, run]];
+                    }
+                    runStart = b + 1;
+                }
+            }
+            // 3. mots 64 bits qui sont des pointeurs noyau canoniques
+            for (unsigned off = 0; off + 8 <= sizeof(window); off += 8) {
+                uint64_t pointer = 0;
+                memcpy(&pointer, window + off, 8);
+                if (pointer == 0) {
+                    continue;
+                }
+                if ((pointer & 0xfffffc0000000000ULL) !=
+                    0xfffffc0000000000ULL) {
+                    continue;
+                }
                 [self append:[NSString stringWithFormat:
-                    @"HASH[%u] object(back=%u) comm@0x56d = %@", index, back,
-                    label]];
+                    @"HASH[%u] object(back=%u) ptr at +%#x = %#llx", index, back,
+                    off, pointer]];
             }
         }
     }
