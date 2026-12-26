@@ -118,6 +118,17 @@ static void kc_release(void)
 
 /* The UUID taken is com.apple.kernel's own LC_UUID, which is what kern.uuid
  * reports; the collection's top-level LC_UUID never matches it. */
+
+/* Optional 8 byte header in front of the kernelcache.
+ *
+ * Xcode's copy phase runs /usr/bin/strip over every resource it recognises as
+ * a Mach-O, and strip refuses Mach-O filesets ("can't process fileset"), which
+ * is exactly what a kernelcache is. Prefixing the file keeps strip away and
+ * lets the bundle ship the raw, already decompressed Mach-O: the parser then
+ * maps it read-only instead of allocating an anonymous buffer to inflate it. */
+#define KRWKC1_HEADER "KRWKC1\r\n"
+#define KRWKC1_HEADER_LEN (sizeof(KRWKC1_HEADER) - 1)
+
 static int kc_try(const char *path)
 {
 	struct stat st;
@@ -135,11 +146,15 @@ static int kc_try(const char *path)
 		return -1;
 
 	/* IMG4 wrapper around an LZFSE payload; world readable. */
+	size_t hdr = 0;
+	if ((size_t)st.st_size >= KRWKC1_HEADER_LEN &&
+	    !memcmp(raw, KRWKC1_HEADER, KRWKC1_HEADER_LEN))
+		hdr = KRWKC1_HEADER_LEN;
 	size_t off = 0;
 	uint32_t magic = 0;
-	if ((size_t)st.st_size >= 4)
-		memcpy(&magic, raw, 4);
-	for (size_t i = 0; magic != MH_MAGIC_64 && i + 4 < (size_t)st.st_size && i < 4096; i++)
+	if ((size_t)st.st_size >= hdr + 4)
+		memcpy(&magic, raw + hdr, 4);
+	for (size_t i = hdr; magic != MH_MAGIC_64 && i + 4 < (size_t)st.st_size && i < hdr + 4096; i++)
 		if (!memcmp(raw + i, "bvx", 3)) {
 			off = i;
 			break;
@@ -164,8 +179,11 @@ static int kc_try(const char *path)
 		kc_len = n;
 		kc_map_len = cap;
 	} else {
-		kc = kc_map = raw;
-		kc_len = kc_map_len = (size_t)st.st_size;
+		/* kc_map stays page aligned for munmap, kc points past the header. */
+		kc_map = raw;
+		kc_map_len = (size_t)st.st_size;
+		kc = raw + hdr;
+		kc_len = (size_t)st.st_size - hdr;
 	}
 
 	if (kc_len < sizeof(struct mach_header_64)) {
