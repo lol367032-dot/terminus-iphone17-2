@@ -576,6 +576,98 @@ static uint64_t RCResolveProcHead(uint64_t raw, uint32_t *pidOut,
     return KRWStatusOK;
 }
 
+
+static uint64_t RCCanonicalKernelPointer(uint64_t raw) {
+    // Le noyau de cet appareil vit dans 0xfffffff0_xxxxxxxx : on retire les
+    // bits de signature (PAC) du haut et on restaure les bits hauts.
+    return (raw & 0x0000ffffffffffffULL) | 0xffff000000000000ULL;
+}
+
+static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
+    if (!value) return NO;
+    uint64_t normalized = value | 0x0f00000000000000ULL;
+    return (normalized & 0xfffffc0000000000ULL) == 0xfffffc0000000000ULL &&
+        (value & 0x20000000000ULL) != 0;
+}
+
+- (int)runGlobalProbe
+{
+    NSString *raw = [NSProcessInfo.processInfo.environment
+        objectForKey:@"KRW_GLOBAL_CANDIDATES"];
+    NSString *derefFlag = [NSProcessInfo.processInfo.environment
+        objectForKey:@"KRW_GLOBAL_DEREF"];
+    BOOL deref = [derefFlag isEqualToString:@"1"];
+    if (!raw.length) {
+        [self append:@"GLOBAL probe: KRW_GLOBAL_CANDIDATES is empty"];
+        return KRWStatusInvalidArgument;
+    }
+    KRWInfo info = krw_info();
+    uint64_t slide = info.kernelSlide;
+    // Plage de l'image du noyau : une valeur qui y pointe n'est pas un
+    // `struct proc` (ceux-ci sont dans le heap).
+    const uint64_t imageLow = 0xfffffff007000000ULL;
+    const uint64_t imageHigh = 0xfffffff00bb00000ULL;
+
+    int status = krw_kread_bulk_session_begin();
+    if (status != KRWStatusOK) {
+        [self append:[NSString stringWithFormat:
+            @"GLOBAL bulk session begin failed: %@", krw_last_error()]];
+        return status;
+    }
+
+    unsigned index = 0;
+    for (NSString *part in [raw componentsSeparatedByString:@","]) {
+        NSString *trimmed = [part stringByTrimmingCharactersInSet:
+            [NSCharacterSet.whitespaceAndNewlineCharacterSet]];
+        if (!trimmed.length) continue;
+        uint64_t staticAddress = strtoull(trimmed.UTF8String, NULL, 0);
+        uint64_t runtimeAddress = staticAddress + slide;
+        uint64_t value = 0;
+        int readStatus = krw_kreadbuf(runtimeAddress, &value, sizeof(value));
+        if (readStatus != KRWStatusOK) {
+            [self append:[NSString stringWithFormat:
+                @"GLOBAL[%u] %@ read failed: %@", index, trimmed,
+                krw_last_error()]];
+            ++index;
+            continue;
+        }
+        uint64_t canonical = RCCanonicalKernelPointer(value);
+        // Un `struct proc` vit dans le heap : son pointeur n'est ni dans
+        // l'image du noyau, ni nul.
+        BOOL plausible = RCIsCanonicalKernelPointer(canonical) &&
+            (canonical < imageLow || canonical > imageHigh);
+        [self append:[NSString stringWithFormat:
+            @"GLOBAL[%u] static=%@ runtime=%@ value=%@ canonical=%@ heap=%d",
+            index, trimmed, [NSString stringWithFormat:@"%#llx", runtimeAddress],
+            [NSString stringWithFormat:@"%#llx", value],
+            [NSString stringWithFormat:@"%#llx", canonical], plausible]];
+        if (deref && plausible) {
+            uint32_t pid = 0;
+            char name[17] = {0};
+            int pidStatus = krw_kreadbuf(canonical + 0x60, &pid, sizeof(pid));
+            int nameStatus = krw_kreadbuf(canonical + 0x56d, name, 16);
+            if (pidStatus == KRWStatusOK && nameStatus == KRWStatusOK) {
+                NSString *label = [NSString stringWithUTF8String:name] ?: @"?";
+                [self append:[NSString stringWithFormat:
+                    @"GLOBAL[%u] proc? pid=%u comm=%@", index, pid, label]];
+            } else {
+                [self append:[NSString stringWithFormat:
+                    @"GLOBAL[%u] proc read failed pid=%d name=%d", index,
+                    pidStatus, nameStatus]];
+            }
+        }
+        ++index;
+    }
+
+    int endStatus = krw_kread_bulk_session_end();
+    if (endStatus != KRWStatusOK) {
+        [self append:[NSString stringWithFormat:
+            @"GLOBAL bulk session end failed: %@", krw_last_error()]];
+        return endStatus;
+    }
+    return KRWStatusOK;
+}
+
 - (void)run
 {
     if (self.running) return;
@@ -665,6 +757,20 @@ static uint64_t RCResolveProcHead(uint64_t raw, uint32_t *pidOut,
             }
             [self appendStage:@"PASS"];
             [self append:@"Process list probe finished."];
+            [self finish:KRWStatusOK];
+            return;
+        }
+        if ([arguments containsObject:@"--global-probe"]) {
+            [self setRunTitle:@"TESTING"];
+            [self appendStage:@"2/2  global candidate probe"];
+            int globalStatus = [self runGlobalProbe];
+            if (globalStatus != KRWStatusOK) {
+                [self appendStage:@"FAIL"];
+                [self finish:globalStatus];
+                return;
+            }
+            [self appendStage:@"PASS"];
+            [self append:@"Global candidate probe finished."];
             [self finish:KRWStatusOK];
             return;
         }
