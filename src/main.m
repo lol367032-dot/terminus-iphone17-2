@@ -1,6 +1,8 @@
 #import "krw.h"
 #import "remotecall/duo_milestone.h"
 #import "remotecall/duo_worker_io.h"
+#import <mach/mach.h>
+#import <mach/task_info.h>
 
 #import <UIKit/UIKit.h>
 #import <stdlib.h>
@@ -408,6 +410,172 @@ static uint64_t RCResolveProcHead(uint64_t raw, uint32_t *pidOut,
     return KRWStatusOK;
 }
 
+- (int)runDuoStage:(NSInteger)stage
+{
+    NSError *error = nil;
+    krw_log_block_t logger = ^(NSString *line) {
+        [self append:line];
+    };
+    if (stage == 1) {
+        uint64_t signedValue = 0;
+        if (!krw_duo_pac_self_test(&signedValue, &error)) {
+            [self append:[NSString stringWithFormat:
+                @"duo stage 1 PAC self test failed: %@",
+                error.localizedDescription ?: @"unknown"]];
+            return KRWStatusVerificationFailed;
+        }
+        [self append:[NSString stringWithFormat:
+            @"duo stage 1 PAC self test PASS signed=%#llx",
+            signedValue]];
+        return KRWStatusOK;
+    }
+    if (stage == 2) {
+        if (!krw_duo_port_probe(logger, &error)) {
+            [self append:[NSString stringWithFormat:
+                @"duo stage 2 port probe failed: %@",
+                error.localizedDescription ?: @"unknown"]];
+            return KRWStatusVerificationFailed;
+        }
+        [self append:@"duo stage 2 port probe PASS"];
+        return KRWStatusOK;
+    }
+    if (stage == 3) {
+        if (!krw_duo_ipc_pac_compare(logger, &error)) {
+            [self append:[NSString stringWithFormat:
+                @"duo stage 3 IPC PAC compare failed: %@",
+                error.localizedDescription ?: @"unknown"]];
+            return KRWStatusVerificationFailed;
+        }
+        [self append:@"duo stage 3 IPC PAC compare PASS"];
+        return KRWStatusOK;
+    }
+    if (stage == 4) {
+        mach_port_t taskPort = MACH_PORT_NULL;
+        if (!krw_duo_task_for_pid_policy_probe(&taskPort, logger, &error)) {
+            [self append:[NSString stringWithFormat:
+                @"duo stage 4 task_for_pid policy probe failed: %@",
+                error.localizedDescription ?: @"unknown"]];
+            return KRWStatusVerificationFailed;
+        }
+        [self append:[NSString stringWithFormat:
+            @"duo stage 4 task_for_pid policy probe PASS port=%u",
+            taskPort]];
+        if (taskPort != MACH_PORT_NULL) {
+            mach_port_deallocate(mach_task_self(), taskPort);
+        }
+        return KRWStatusOK;
+    }
+    return [self runDuoRemotecall];
+}
+
+
+- (int)runProcLeakProbe
+{
+    pid_t pid = getpid();
+    [self append:[NSString stringWithFormat:
+        @"LEAK probe pid=%d ppid=%d uid=%d", pid, getppid(), getuid()]];
+
+    // --- sysctl(KERN_PROC_PID) : notre propre entree --------------------
+    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid };
+    size_t size = 0;
+    int rc = sysctl(mib, 4, NULL, &size, NULL, 0);
+    [self append:[NSString stringWithFormat:
+        @"LEAK sysctl(KERN_PROC_PID) query rc=%d size=%zu", rc, size]];
+    if (rc == 0 && size > 0 && size < (1u << 20)) {
+        uint8_t *buffer = calloc(1, size);
+        size_t got = size;
+        rc = sysctl(mib, 4, buffer, &got, NULL, 0);
+        [self append:[NSString stringWithFormat:
+            @"LEAK sysctl(KERN_PROC_PID) fetch rc=%d got=%zu", rc, got]];
+        if (rc == 0 && got > 0) {
+            for (size_t off = 0; off < got && off < 320; off += 16) {
+                NSMutableString *row = [NSMutableString string];
+                for (size_t k = 0; k < 16 && off + k < got; ++k) {
+                    [row appendFormat:@"%02x", buffer[off + k]];
+                }
+                [self append:[NSString stringWithFormat:@"LEAK pid0 +%03zx %@",
+                             off, row]];
+            }
+            for (size_t off = 0; off + 8 <= got; off += 8) {
+                uint64_t value = 0;
+                memcpy(&value, buffer + off, 8);
+                if (value && (value >> 40) == 0xffff) {
+                    [self append:[NSString stringWithFormat:
+                        @"LEAK pid0 kptr +%03zx = %#llx", off, value]];
+                }
+            }
+        }
+        free(buffer);
+    }
+
+    // --- sysctl(KERN_PROC_ALL) : toutes les entrees ----------------------
+    int mibAll[3] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL };
+    size_t allSize = 0;
+    rc = sysctl(mibAll, 3, NULL, &allSize, NULL, 0);
+    [self append:[NSString stringWithFormat:
+        @"LEAK sysctl(KERN_PROC_ALL) query rc=%d size=%zu", rc, allSize]];
+    if (rc == 0 && allSize > 0 && allSize < (16u << 20)) {
+        uint8_t *all = calloc(1, allSize);
+        size_t got = allSize;
+        rc = sysctl(mibAll, 3, all, &got, NULL, 0);
+        [self append:[NSString stringWithFormat:
+            @"LEAK sysctl(KERN_PROC_ALL) fetch rc=%d got=%zu", rc, got]];
+        if (rc == 0 && got > 0) {
+            unsigned hits = 0;
+            for (size_t off = 0; off + 8 <= got; off += 8) {
+                uint64_t value = 0;
+                memcpy(&value, all + off, 8);
+                if (value && (value >> 40) == 0xffff) {
+                    if (hits < 200) {
+                        [self append:[NSString stringWithFormat:
+                            @"LEAK all kptr +%06zx = %#llx", off, value]];
+                    }
+                    ++hits;
+                }
+            }
+            [self append:[NSString stringWithFormat:
+                @"LEAK all kernel pointers=%u total=%zu", hits, got]];
+        }
+        free(all);
+    }
+
+    // --- task_for_pid : la voie courte vers root -------------------------
+    NSMutableArray<NSNumber *> *pids = [NSMutableArray array];
+    [pids addObject:@(pid)];
+    [pids addObject:@(getppid())];
+    [pids addObject:@(1)];
+    NSString *extra = [NSProcessInfo.processInfo.environment
+        objectForKey:@"KRW_TFP_PIDS"];
+    for (NSString *part in [extra componentsSeparatedByString:@","]) {
+        int value = atoi(part.UTF8String);
+        if (value > 0) [pids addObject:@(value)];
+    }
+    for (NSNumber *number in pids) {
+        mach_port_t taskPort = MACH_PORT_NULL;
+        kern_return_t kr = task_for_pid(mach_task_self(), number.intValue,
+                                        &taskPort);
+        [self append:[NSString stringWithFormat:
+            @"LEAK task_for_pid(%d) kr=%d port=0x%x",
+            number.intValue, kr, taskPort]];
+        if (kr == KERN_SUCCESS) {
+            struct task_basic_info_64 info;
+            mach_msg_type_number_t count = TASK_BASIC_INFO_64_COUNT;
+            kern_return_t infoKr = task_info(taskPort, TASK_BASIC_INFO_64,
+                                             (task_info_t)&info, &count);
+            [self append:[NSString stringWithFormat:
+                @"LEAK task_info(%d) kr=%d suspend=%d virtual=%llu resident=%llu",
+                number.intValue, infoKr, info.suspend_count,
+                info.virtual_size, info.resident_size]];
+            mach_port_deallocate(mach_task_self(), taskPort);
+        }
+    }
+
+    [self append:[NSString stringWithFormat:
+        @"LEAK task_self_port=0x%x thread_self_port=0x%x",
+        mach_task_self(), mach_thread_self()]];
+    return KRWStatusOK;
+}
+
 - (void)run
 {
     if (self.running) return;
@@ -462,10 +630,20 @@ static uint64_t RCResolveProcHead(uint64_t raw, uint32_t *pidOut,
             [self finish:KRWStatusOK];
             return;
         }
-        if ([arguments containsObject:@"--duo"]) {
+        if ([arguments containsObject:@"--duo"] ||
+            [arguments containsObject:@"--duo-stage"]) {
+            NSInteger stage = 5;
+            NSUInteger stageIndex =
+                [arguments indexOfObject:@"--duo-stage"];
+            if (stageIndex != NSNotFound && stageIndex + 1 < arguments.count) {
+                stage = [arguments[stageIndex + 1] integerValue];
+            }
+            if (stage < 1) stage = 1;
+            if (stage > 5) stage = 5;
             [self setRunTitle:@"TESTING"];
-            [self appendStage:@"2/2  duo remote call"];
-            int duoStatus = [self runDuoRemotecall];
+            [self appendStage:[NSString stringWithFormat:
+                @"2/2  duo stage %ld", (long)stage]];
+            int duoStatus = [self runDuoStage:stage];
             if (duoStatus != KRWStatusOK) {
                 [self appendStage:@"FAIL"];
                 [self finish:duoStatus];
@@ -487,6 +665,20 @@ static uint64_t RCResolveProcHead(uint64_t raw, uint32_t *pidOut,
             }
             [self appendStage:@"PASS"];
             [self append:@"Process list probe finished."];
+            [self finish:KRWStatusOK];
+            return;
+        }
+        if ([arguments containsObject:@"--proc-leak-probe"]) {
+            [self setRunTitle:@"TESTING"];
+            [self appendStage:@"2/2  process leak probe"];
+            int leakStatus = [self runProcLeakProbe];
+            if (leakStatus != KRWStatusOK) {
+                [self appendStage:@"FAIL"];
+                [self finish:leakStatus];
+                return;
+            }
+            [self appendStage:@"PASS"];
+            [self append:@"Process leak probe finished."];
             [self finish:KRWStatusOK];
             return;
         }
