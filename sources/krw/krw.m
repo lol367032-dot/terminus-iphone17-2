@@ -931,6 +931,7 @@ static BOOL RelayBytesEqual(NSData *left, NSData *right,
                          value:(uint64_t)value
                          error:(NSError **)error;
 - (BOOL)runProofWithError:(NSError **)error;
+- (BOOL)runComposedProofWithError:(NSError **)error;
 - (BOOL)runSocketMbufProbeKeepingCarrier:(BOOL)keepCarrier
                                   error:(NSError **)error;
 @end
@@ -6290,8 +6291,78 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     return YES;
 }
 
+- (BOOL)runComposedProofWithError:(NSError **)error {
+    uint64_t proofStart = mach_absolute_time();
+    // The composed route writes one aligned qword with the transient
+    // zero+max carrier pair and reads it back with the same read
+    // carrier the upstream proof uses.  It never builds the forged
+    // exact graph, so the kernel is never handed a procedure to run.
+    const uint64_t target = self.scratchAddress + kKernelDataProofOffset;
+    uint64_t reference = 0;
+    uint64_t observed = 0;
+    uint64_t restored = 0;
+    NSError *readError = nil;
+    if (![self bootstrapRead64AtAddress:target value:&reference
+                                 error:&readError]) {
+        return [self fail:[NSString stringWithFormat:
+            @"composed proof baseline read failed: %@",
+            readError.localizedDescription ?: @"unknown"]
+                         code:101 error:error];
+    }
+    [self emit:[NSString stringWithFormat:
+        @"COMPOSED_PROOF BASELINE target=%@ value=%@",
+        Hex64(target), Hex64(reference)]];
+    const uint64_t marker = 0x4141414141414141ULL;
+    NSError *writeError = nil;
+    if (![self bootstrapWrite64AtAddress:target value:marker
+                                  error:&writeError]) {
+        return [self fail:[NSString stringWithFormat:
+            @"composed proof write failed: %@",
+            writeError.localizedDescription ?: @"unknown"]
+                         code:102 error:error];
+    }
+    BOOL readBack = [self bootstrapRead64AtAddress:target value:&observed
+                                            error:&readError];
+    BOOL matched = readBack && observed == marker;
+    [self emit:[NSString stringWithFormat:
+        @"COMPOSED_PROOF READBACK target=%@ expected=%@ observed=%@ match=%d",
+        Hex64(target), Hex64(marker), Hex64(observed), matched]];
+    NSError *restoreError = nil;
+    BOOL restoredWritten = [self bootstrapWrite64AtAddress:target
+                                                    value:reference
+                                                    error:&restoreError];
+    BOOL restoredRead = [self bootstrapRead64AtAddress:target value:&restored
+                                                  error:&readError];
+    BOOL restoreMatched = restoredWritten && restoredRead &&
+        restored == reference;
+    [self emit:[NSString stringWithFormat:
+        @"COMPOSED_PROOF RESTORE target=%@ expected=%@ observed=%@ match=%d",
+        Hex64(target), Hex64(reference), Hex64(restored), restoreMatched]];
+    if (!matched) {
+        return [self fail:[NSString stringWithFormat:
+            @"composed proof readback mismatch: expected %@ observed %@",
+            Hex64(marker), Hex64(observed)] code:103 error:error];
+    }
+    if (!restoreMatched) {
+        return [self fail:[NSString stringWithFormat:
+            @"composed proof restore mismatch: expected %@ observed %@",
+            Hex64(reference), Hex64(restored)] code:104 error:error];
+    }
+    [self emit:[NSString stringWithFormat:
+        @"KWRITE PASS %@ size=0x8 route=composed-zero-max restore=exact elapsed_ms=%llu",
+        Hex64(target), ElapsedMilliseconds(proofStart)]];
+    [self emit:[NSString stringWithFormat:
+        @"KRW PROOF PASS mode=composed total_ms=%llu",
+        ElapsedMilliseconds(proofStart)]];
+    return YES;
+}
+
 - (BOOL)runProofWithError:(NSError **)error {
     uint64_t proofStart = mach_absolute_time();
+    if ([NSProcessInfo.processInfo.arguments
+            containsObject:@"--composed-proof"]) {
+        return [self runComposedProofWithError:error];
+    }
     const BOOL writeCapable =
         (self.capabilities & KRWCapabilityArbitraryMappedWrite) != 0;
     if (!self.ready || (writeCapable && !_exactScratchReady)) {
