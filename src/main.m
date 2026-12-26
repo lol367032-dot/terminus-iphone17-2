@@ -400,6 +400,19 @@ static uint64_t RCResolveProcHead(uint64_t raw, uint32_t *pidOut,
         }
 
         if ([arguments containsObject:@"--bulk-api-proof"]) {
+            [self setRunTitle:@"TESTING"];
+            [self appendStage:@"2/2  bulk public API read"];
+            int bulkStatus = [self runBulkAPIProof];
+            if (bulkStatus != KRWStatusOK) {
+                [self appendStage:@"FAIL"];
+                [self finish:bulkStatus];
+                return;
+            }
+            [self appendStage:@"PASS"];
+            [self append:@"Bulk public API read passed."];
+            [self finish:KRWStatusOK];
+            return;
+        }
         if ([arguments containsObject:@"--proc-list-probe"]) {
             [self setRunTitle:@"TESTING"];
             [self appendStage:@"2/2  process list probe"];
@@ -411,19 +424,6 @@ static uint64_t RCResolveProcHead(uint64_t raw, uint32_t *pidOut,
             }
             [self appendStage:@"PASS"];
             [self append:@"Process list probe finished."];
-            [self finish:KRWStatusOK];
-            return;
-        }
-            [self setRunTitle:@"TESTING"];
-            [self appendStage:@"2/2  bulk public API read"];
-            int bulkStatus = [self runBulkAPIProof];
-            if (bulkStatus != KRWStatusOK) {
-                [self appendStage:@"FAIL"];
-                [self finish:bulkStatus];
-                return;
-            }
-            [self appendStage:@"PASS"];
-            [self append:@"Bulk public API read passed."];
             [self finish:KRWStatusOK];
             return;
         }

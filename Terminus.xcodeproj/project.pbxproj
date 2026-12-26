@@ -33,7 +33,15 @@
 		A10000000000000000000025 /* grabkernel.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003A /* grabkernel.m */; };
 		A10000000000000000000026 /* utils.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003B /* utils.m */; };
 		A10000000000000000000027 /* partial.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003F /* partial.m */; };
-/* End PBXBuildFile section */
+		A1000000000000000000003A /* bulk_session_lease.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005A /* bulk_session_lease.m */; };
+		A1000000000000000000003B /* demo_target.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005B /* demo_target.m */; };
+		A1000000000000000000003C /* rc_compat.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005C /* rc_compat.m */; };
+		A1000000000000000000003D /* remotecall.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005D /* remotecall.m */; };
+		A1000000000000000000003E /* demo_run.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005E /* demo_run.m */; };
+		A1000000000000000000003F /* duo_milestone.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005F /* duo_milestone.m */; };
+		A10000000000000000000040 /* duo_worker_io.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000060 /* duo_worker_io.m */; };
+		A10000000000000000000041 /* preflight.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000061 /* preflight.m */; };
+		/* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A20000000000000000000000 /* kernelcache */ = {isa = PBXFileReference; lastKnownFileType = file; path = kernelcache; sourceTree = "<group>"; };
@@ -78,7 +86,25 @@
 		A2000000000000000000003F /* partial.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = partial/src/partial.m; sourceTree = "<group>"; };
 		A20000000000000000000040 /* partial.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = partial/include/partial.h; sourceTree = "<group>"; };
 		A20000000000000000000041 /* partial_private.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = partial/include/partial_private.h; sourceTree = "<group>"; };
-/* End PBXFileReference section */
+		A20000000000000000000050 /* bulk_session_lease.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bulk_session_lease.h; sourceTree = "<group>"; };
+		A20000000000000000000051 /* demo_target.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = demo_target.h; sourceTree = "<group>"; };
+		A20000000000000000000052 /* rc_compat.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = rc_compat.h; sourceTree = "<group>"; };
+		A20000000000000000000053 /* remotecall.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = remotecall.h; sourceTree = "<group>"; };
+		A20000000000000000000054 /* bridging_header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bridging_header.h; sourceTree = "<group>"; };
+		A20000000000000000000055 /* duo_milestone.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = duo_milestone.h; sourceTree = "<group>"; };
+		A20000000000000000000056 /* duo_worker_io.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = duo_worker_io.h; sourceTree = "<group>"; };
+		A20000000000000000000057 /* preflight.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = preflight.h; sourceTree = "<group>"; };
+		A20000000000000000000058 /* offsets_24a94425.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = offsets_24a94425.h; sourceTree = "<group>"; };
+		A20000000000000000000059 /* offsets_24b156.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = offsets_24b156.h; sourceTree = "<group>"; };
+		A2000000000000000000005A /* bulk_session_lease.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = bulk_session_lease.m; sourceTree = "<group>"; };
+		A2000000000000000000005B /* demo_target.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = demo_target.m; sourceTree = "<group>"; };
+		A2000000000000000000005C /* rc_compat.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = rc_compat.m; sourceTree = "<group>"; };
+		A2000000000000000000005D /* remotecall.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = remotecall.m; sourceTree = "<group>"; };
+		A2000000000000000000005E /* demo_run.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = demo_run.m; sourceTree = "<group>"; };
+		A2000000000000000000005F /* duo_milestone.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = duo_milestone.m; sourceTree = "<group>"; };
+		A20000000000000000000060 /* duo_worker_io.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = duo_worker_io.m; sourceTree = "<group>"; };
+		A20000000000000000000061 /* preflight.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = preflight.m; sourceTree = "<group>"; };
+		/* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A30000000000000000000001 /* Frameworks */ = {
@@ -97,6 +123,7 @@
 			isa = PBXGroup;
 			children = (
 				A40000000000000000000002 /* src */,
+				A40000000000000000000050 /* demo */,
 				A40000000000000000000005 /* krw */,
 				A40000000000000000000007 /* kaslr */,
 				A40000000000000000000008 /* third_party */,
@@ -197,7 +224,39 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-/* End PBXGroup section */
+		A40000000000000000000050 /* demo */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000050 /* bulk_session_lease.h */,
+				A20000000000000000000051 /* demo_target.h */,
+				A20000000000000000000052 /* rc_compat.h */,
+				A20000000000000000000053 /* remotecall.h */,
+				A20000000000000000000054 /* bridging_header.h */,
+				A2000000000000000000005A /* bulk_session_lease.m */,
+				A2000000000000000000005B /* demo_target.m */,
+				A2000000000000000000005C /* rc_compat.m */,
+				A2000000000000000000005D /* remotecall.m */,
+				A2000000000000000000005E /* demo_run.m */,
+			);
+			path = demo/app;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000051 /* remotecall */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000055 /* duo_milestone.h */,
+				A20000000000000000000056 /* duo_worker_io.h */,
+				A20000000000000000000057 /* preflight.h */,
+				A20000000000000000000058 /* offsets_24a94425.h */,
+				A20000000000000000000059 /* offsets_24b156.h */,
+				A2000000000000000000005F /* duo_milestone.m */,
+				A20000000000000000000060 /* duo_worker_io.m */,
+				A20000000000000000000061 /* preflight.m */,
+			);
+			path = remotecall;
+			sourceTree = "<group>";
+		};
+		/* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
 		A50000000000000000000001 /* Terminus */ = {
@@ -275,7 +334,15 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A10000000000000000000001 /* main.m in Sources */,
+								A1000000000000000000003A /* bulk_session_lease.m in Sources */,
+				A1000000000000000000003B /* demo_target.m in Sources */,
+				A1000000000000000000003C /* rc_compat.m in Sources */,
+				A1000000000000000000003D /* remotecall.m in Sources */,
+				A1000000000000000000003E /* demo_run.m in Sources */,
+				A1000000000000000000003F /* duo_milestone.m in Sources */,
+				A10000000000000000000040 /* duo_worker_io.m in Sources */,
+				A10000000000000000000041 /* preflight.m in Sources */,
+A10000000000000000000001 /* main.m in Sources */,
 				A10000000000000000000002 /* krw.m in Sources */,
 				A10000000000000000000020 /* hwx_layout.m in Sources */,
 				A1000000000000000000000E /* krw_api.m in Sources */,
@@ -339,6 +406,8 @@
 					"$(SRCROOT)/sources/krw",
 					"$(SRCROOT)/sources/kaslr",
 					"$(SRCROOT)/third_party/libgrabkernel2/include",
+					"$(SRCROOT)/demo/app",
+					"$(SRCROOT)/demo/app/remotecall",
 					"$(SRCROOT)/third_party/partial/include",
 				);
 				INFOPLIST_FILE = src/info.plist;
@@ -370,6 +439,8 @@
 					"$(SRCROOT)/sources/krw",
 					"$(SRCROOT)/sources/kaslr",
 					"$(SRCROOT)/third_party/libgrabkernel2/include",
+					"$(SRCROOT)/demo/app",
+					"$(SRCROOT)/demo/app/remotecall",
 					"$(SRCROOT)/third_party/partial/include",
 				);
 				INFOPLIST_FILE = src/info.plist;
