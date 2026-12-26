@@ -227,6 +227,7 @@
 		A40000000000000000000050 /* demo */ = {
 			isa = PBXGroup;
 			children = (
+				A40000000000000000000051 /* remotecall */,
 				A20000000000000000000050 /* bulk_session_lease.h */,
 				A20000000000000000000051 /* demo_target.h */,
 				A20000000000000000000052 /* rc_compat.h */,
