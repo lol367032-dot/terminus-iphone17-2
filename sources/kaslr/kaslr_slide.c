@@ -503,12 +503,39 @@ static double kstack_park(int n)
  * squeeze_hold() runs every groom tick and keeps the hold at that edge. */
 #define SQ_CHUNK (16u << 20)
 #define SQ_APP_MARGIN (384ull << 20)
+/* The hold is a run-time choice: an app that holds too much is the largest
+ * process on the device and jetsam takes it first, while an app that holds
+ * too little never pushes the pageout scan far enough to collect stacks.
+ * KSLIDE_SPRAY_MB caps what is held (0 holds nothing), KSLIDE_SPRAY_MARGIN_MB
+ * replaces the headroom the upstream margin leaves. Both default to upstream. */
+static size_t sq_margin = SQ_APP_MARGIN;
+static size_t sq_hold_cap;
+static int sq_hold_cap_set;
+static int sq_limit;
 static void **sq;
 static volatile int sq_n;
 static int sq_cap;
 static volatile int sustain_stop;
 static pthread_t sustain_tid;
 static int sustain_live;
+
+static void sq_tune(void)
+{
+	const char *margin = getenv("KSLIDE_SPRAY_MARGIN_MB");
+	if (margin && *margin) {
+		unsigned long v = strtoul(margin, NULL, 10);
+		sq_margin = (size_t)v << 20;
+	}
+	const char *cap = getenv("KSLIDE_SPRAY_MB");
+	if (cap && *cap) {
+		unsigned long v = strtoul(cap, NULL, 10);
+		sq_hold_cap = (size_t)v << 20;
+		sq_hold_cap_set = 1;
+	}
+	printf("[*] spray: margin %zu MB, hold cap %s%zu MB\n",
+	       sq_margin >> 20, sq_hold_cap_set ? "" : ">=",
+	       sq_hold_cap >> 20);
+}
 
 /* Walking held memory that pageout has compressed pulls it back in, which
  * keeps free pages low without growing the footprint. */
@@ -553,8 +580,16 @@ static size_t squeeze(void)
 	sq_cap = (int)(avail / SQ_CHUNK) + 1;
 	if (!(sq = calloc((size_t)sq_cap, sizeof *sq)))
 		return 0;
+	/* The hold stops at the cap when one is set, so the app stays a small
+	 * process and jetsam does not take it for the memory it holds. */
+	sq_limit = sq_cap;
+	if (sq_hold_cap_set) {
+		sq_limit = (int)(sq_hold_cap / SQ_CHUNK);
+		if (sq_limit > sq_cap)
+			sq_limit = sq_cap;
+	}
 	uint64_t x = 0x243F6A8885A308D3ull ^ (uint64_t)getpid();
-	while (sq_n < sq_cap && os_proc_available_memory() > SQ_APP_MARGIN + SQ_CHUNK) {
+	while (sq_n < sq_limit && os_proc_available_memory() > sq_margin + SQ_CHUNK) {
 		uint64_t *p = mmap(NULL, SQ_CHUNK, PROT_READ | PROT_WRITE,
 				   MAP_PRIVATE | MAP_ANON, -1, 0);
 		if (p == MAP_FAILED)
@@ -575,12 +610,12 @@ static void squeeze_hold(void)
 	if (!sq)
 		return;
 	size_t avail = os_proc_available_memory();
-	if (avail < SQ_APP_MARGIN / 2 && sq_n > 0) {
+	if (avail < sq_margin / 2 && sq_n > 0) {
 		pthread_mutex_lock(&sq_lock);
 		munmap(sq[--sq_n], SQ_CHUNK);
 		sq[sq_n] = NULL;
 		pthread_mutex_unlock(&sq_lock);
-	} else if (avail > SQ_APP_MARGIN + SQ_CHUNK && sq_n < sq_cap) {
+	} else if (avail > sq_margin + SQ_CHUNK && sq_n < sq_limit) {
 		uint64_t *p = mmap(NULL, SQ_CHUNK, PROT_READ | PROT_WRITE,
 				   MAP_PRIVATE | MAP_ANON, -1, 0);
 		if (p != MAP_FAILED) {
@@ -606,6 +641,7 @@ static void squeeze_release(void)
 	free(sq);
 	sq = NULL;
 	sq_cap = 0;
+	sq_limit = 0;
 }
 
 /* ----------------------------------------------------- recognize, vote */
@@ -835,6 +871,7 @@ static int kslide_main(int argc, char **argv)
 		uint64_t mem = 0;
 		size_t ml = sizeof mem;
 		sysctlbyname("hw.memsize", &mem, &ml, NULL, 0);
+		sq_tune();
 		printf("[*] memory: %llu MB RAM, %zu MB available to this app before jetsam\n",
 		       (unsigned long long)(mem >> 20), os_proc_available_memory() >> 20);
 	}
