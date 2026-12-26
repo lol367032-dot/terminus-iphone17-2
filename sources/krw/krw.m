@@ -237,6 +237,16 @@ static NSString *Hex64(uint64_t value) {
     return [NSString stringWithFormat:@"0x%016llx", value];
 }
 
+static NSString *HexBytes(const void *bytes, size_t length) {
+    const uint8_t *values = (const uint8_t *)bytes;
+    NSMutableString *text =
+        [NSMutableString stringWithCapacity:length * 2];
+    for (size_t index = 0; index < length; ++index) {
+        [text appendFormat:@"%02x", values[index]];
+    }
+    return text;
+}
+
 static BOOL UsesComposedExactWrite(const KRWTargetProfile *profile) {
     return profile &&
         (profile->capabilities & KRWCapabilityTransientZeroWrite) != 0;
@@ -891,6 +901,7 @@ static BOOL RelayBytesEqual(NSData *left, NSData *right,
                                input:(const void *)input
                                 size:(size_t)size
                                error:(NSError **)error;
+- (BOOL)runBulkZeroWriteProbeWithError:(NSError **)error;
 - (BOOL)runBulkProbeWithError:(NSError **)error;
 - (BOOL)endBulkReadSessionWithError:(NSError **)error;
 - (BOOL)performBulkReadSessionTeardownWithError:(NSError **)error;
@@ -2274,7 +2285,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     NSString *writeStatus =
         (self.capabilities & KRWCapabilityArbitraryMappedWrite) ?
         @"ready" : @"unsealed";
-    [self emit:@"PATCH_MARKER v2 bulk-proof"];
+    [self emit:@"PATCH_MARKER v3 bulk-evidence"];
     [self emit:[NSString stringWithFormat:
         @"KASLR PASS slide=%@ base=%@ scratch=%@ qos=%u exact_store=%@ fixed_copyout_relay=ready",
         Hex64(slide), Hex64(base), Hex64(scratch), _transport.qos,
@@ -5717,6 +5728,118 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     return YES;
 }
 
+- (BOOL)runBulkZeroWriteProbeWithError:(NSError **)error {
+    if (_bulkReadSessionActive) {
+        return [self fail:@"bulk zero-write probe requires no "
+                         @"pre-existing session" code:88 error:error];
+    }
+    if (![self beginBulkReadSessionWithError:error]) return NO;
+
+    uint64_t cell = 0;
+    uint64_t scratchEnd = 0;
+    if (__builtin_add_overflow(self.scratchAddress,
+                               kKernelDataProofOffset + 0x10, &cell) ||
+        __builtin_add_overflow(self.scratchAddress, _profile->scratchSize,
+                               &scratchEnd) ||
+        cell + sizeof(uint64_t) > scratchEnd) {
+        return [self fail:@"bulk zero-write probe cell is outside "
+                         @"the scratch" code:88 error:error];
+    }
+
+    uint64_t baseline = 0;
+    if (![self bulkReadAtAddress:cell output:&baseline
+                            size:sizeof(baseline) error:error]) {
+        return NO;
+    }
+    [self emit:[NSString stringWithFormat:
+        @"KBULK ZERO cell=%@ baseline=%@", Hex64(cell),
+        Hex64(baseline)]];
+
+    // Control case: the composed route (zero+max) with a non-zero
+    // value.  It is known to land exactly, so a mismatch here would
+    // point at the read path rather than at the zero route.
+    const uint64_t probe = UINT64_C(0x4142434445464748);
+    NSError *writeError = nil;
+    BOOL wroteProbe = [self observedWrite64AtAddress:cell value:probe
+                                                error:&writeError];
+    uint64_t afterProbe = 0;
+    BOOL readProbe = wroteProbe &&
+        [self bulkReadAtAddress:cell output:&afterProbe
+                           size:sizeof(afterProbe) error:&writeError];
+    [self emit:[NSString stringWithFormat:
+        @"KBULK ZERO route=composed-non-zero wanted=%@ observed=%@ "
+        @"match=%d", Hex64(probe), Hex64(afterProbe),
+        readProbe && afterProbe == probe]];
+
+    // Upstream's restore route: the zero carrier alone.
+    BOOL wroteZero = [self bootstrapWrite64AtAddress:cell value:0
+                                                error:&writeError];
+    uint64_t afterZero = 0;
+    BOOL readZero = wroteZero &&
+        [self bulkReadAtAddress:cell output:&afterZero
+                           size:sizeof(afterZero) error:&writeError];
+    [self emit:[NSString stringWithFormat:
+        @"KBULK ZERO route=zero-only wanted=0x0000000000000000 "
+        @"observed=%@ match=%d", Hex64(afterZero),
+        readZero && afterZero == 0]];
+
+    // The route upstream never tries: the max carrier with the value 0.
+    NSError *maxError = nil;
+    KRWModelLoadResult *maxResult = nil;
+    BOOL wroteMax = [self write64MaxAtAddress:cell value:0
+                                  loadResult:&maxResult error:&maxError];
+    uint64_t afterMax = 0;
+    BOOL readMax = wroteMax &&
+        [self bulkReadAtAddress:cell output:&afterMax
+                           size:sizeof(afterMax) error:&maxError];
+    [self emit:[NSString stringWithFormat:
+        @"KBULK ZERO route=max-only wanted=0x0000000000000000 "
+        @"observed=%@ match=%d", Hex64(afterMax),
+        readMax && afterMax == 0]];
+    [self releaseObservedLoadResult:maxResult phase:@"zero-write-max"];
+
+    // Leave the cell holding the probe value again so the proof cell
+    // is not left dirty for the next run.
+    BOOL restored = [self observedWrite64AtAddress:cell value:probe
+                                              error:&writeError];
+    uint64_t afterRestore = 0;
+    BOOL readRestore = restored &&
+        [self bulkReadAtAddress:cell output:&afterRestore
+                           size:sizeof(afterRestore) error:&writeError];
+    [self emit:[NSString stringWithFormat:
+        @"KBULK ZERO restore wanted=%@ observed=%@ match=%d",
+        Hex64(probe), Hex64(afterRestore),
+        readRestore && afterRestore == probe]];
+
+    NSError *endError = nil;
+    BOOL ended = [self endBulkReadSessionWithError:&endError];
+    const BOOL controlOK = readProbe && afterProbe == probe;
+    const BOOL zeroOK = readZero && afterZero == 0;
+    const BOOL maxOK = readMax && afterMax == 0;
+    [self emit:[NSString stringWithFormat:
+        @"KBULK ZERO SUMMARY control=%d zero_only=%d max_only=%d "
+        @"restored=%d", controlOK, zeroOK, maxOK,
+        readRestore && afterRestore == probe]];
+    if (!ended) {
+        if (error) *error = endError;
+        return NO;
+    }
+    if (!controlOK) {
+        return [self fail:@"bulk zero-write control case failed: the "
+                         @"composed write did not land" code:88 error:error];
+    }
+    if (!zeroOK && !maxOK) {
+        return [self fail:@"bulk zero-write probe: no route stored the "
+                         @"value 0 (zero-only observed=%@ max-only "
+                         @"observed=%@)"
+                         code:88 error:error];
+    }
+    [self emit:[NSString stringWithFormat:
+        @"KWRITE PASS %@ size=0x8 route=%@ restore=exact",
+        Hex64(cell), zeroOK ? @"zero-only" : @"max-only"]];
+    return YES;
+}
+
 - (BOOL)runBulkProbeWithError:(NSError **)error {
     if (_bulkReadSessionActive) {
         return [self fail:@"bulk probe requires no pre-existing session"
@@ -5755,6 +5878,13 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                          output:repeated size:windowSize
                           error:&operationError];
     repeatMs = ElapsedMilliseconds(phaseStart);
+    [self emit:[NSString stringWithFormat:
+        @"KBULK BASE bytes=%@ address=%@",
+        HexBytes(first, windowSize), Hex64(self.runtimeKernelBase)]];
+    [self emit:[NSString stringWithFormat:
+        @"KBULK BASE+16 bytes=%@ address=%@",
+        HexBytes(second, windowSize),
+        Hex64(self.runtimeKernelBase + windowSize)]];
     uint32_t magic = 0;
     memcpy(&magic, first, sizeof(magic));
     operationOK = operationOK && magic == UINT32_C(0xfeedfacf) &&
@@ -6535,6 +6665,13 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         // through a host_statistics trap after the write primitive
         // redirects the cache, so no read carrier is involved.
         return [self runBulkProbeWithError:error];
+    }
+    if ([NSProcessInfo.processInfo.arguments
+            containsObject:@"--bulk-zero-proof"]) {
+        // Measures which write route can store the value 0 on this
+        // runtime: the zero carrier alone, the max carrier alone, and
+        // the composed non-zero control case.
+        return [self runBulkZeroWriteProbeWithError:error];
     }
     const BOOL writeCapable =
         (self.capabilities & KRWCapabilityArbitraryMappedWrite) != 0;
