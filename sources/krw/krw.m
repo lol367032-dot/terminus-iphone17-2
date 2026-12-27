@@ -145,8 +145,8 @@ static BOOL IsSocketPreflightPointer(uint64_t value) {
 }
 
 // The exact kernel's process table hashes the app-controlled 32-bit PID.
-// A bucket link points 0xa0 bytes into its process object. Checking the PID
-// at link-0x40 prevents a hash collision from selecting another process.
+// A bucket link points into an intermediate hash cell; PID at link+0x18,
+// and cell+0x20 -> T -> T+0x20 -> struct proc.
 static uint32_t SocketPIDHash(uint32_t pid) {
     pid ^= pid >> 16;
     pid *= UINT32_C(0x7feb352d);
@@ -4991,30 +4991,22 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             uint64_t rawLink = 0;
             if (!readWord(hashTable + index * 8, &rawLink,
                           @"process hash bucket")) break;
-            fprintf(stderr, "PIDHASH DIAG: rawLink=%llx (bucket read OK)\n", rawLink);
             for (unsigned depth = 0; depth < 16 && rawLink; ++depth) {
                 uint64_t link = SocketPreflightPointer(rawLink);
-                fprintf(stderr, "PIDHASH DIAG: depth=%u rawLink=%llx link=%llx\n", depth, rawLink, link);
                 if (!IsSocketPreflightPointer(link) ||
-                    (link & 7) != 0 || link < 0xa0) {
-                    fprintf(stderr,
-                        "PIDHASH DIAG: chain walk broke at depth=%u link=%llx isPtr=%d align=%llu\n",
-                        depth, link, IsSocketPreflightPointer(link), link & 7);
+                    (link & 7) != 0 || link < 0x20)
                     break;
-                }
-                if (depth == 0) {
-                    for (int off = -0x80; off <= 0x40; off += 8) {
-                        uint64_t sw = 0;
-                        if (readWord(link + off, &sw, @"proc scan"))
-                            fprintf(stderr, "PROCSCAN: link%+d = %llx (lo32=%u)\n", off, sw, (uint32_t)sw);
-                    }
-                }
                 uint64_t pidWord = 0;
-                if (!readWord(link - 0x40, &pidWord,
+                if (!readWord(link + 0x18, &pidWord,
                               @"process hash PID")) break;
-                fprintf(stderr, "PIDHASH DIAG: depth=%u pidWord=%llx (want pid=%d)\n", depth, pidWord, getpid());
                 if ((uint32_t)pidWord == (uint32_t)getpid()) {
-                    selfProc = link - 0xa0;
+                    uint64_t TPtr = 0, procPtr = 0;
+                    if (!readPointer(link + 0x10, &TPtr,
+                                     @"hash cell T pointer") ||
+                        !readPointer(TPtr + 0x20, &procPtr,
+                                     @"hash cell proc pointer"))
+                        break;
+                    selfProc = procPtr;
                     break;
                 }
                 if (!readWord(link, &rawLink,
