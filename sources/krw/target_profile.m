@@ -532,6 +532,7 @@ static const KRWTargetProfile kProfiles[] = {
         .build = "24A446",
         .capabilities = KRWCapabilityBootKCRead | KRWCapabilityBootKCWrite |
             KRWCapabilityUnalignedBufferIO | KRWCapabilityExactRelayRestore |
+            KRWCapabilityTransientZeroWrite |
             KRWCapabilityArbitraryMappedRead | KRWCapabilityArbitraryMappedWrite |
             KRWCapabilityCrossQwordIO | KRWCapabilityCrossPageIO |
             KRWCapabilityNeighborPreserving | KRWCapabilityNoTargetZero |
@@ -571,10 +572,10 @@ static const KRWTargetProfile kProfiles[] = {
         .exactWriteTemplate = "write_exact6_template",
         .exactWriteTemplateSize = 81920,
         .exactWriteTemplateSHA256 = "8c176a4379c7c7ad30558ba5452c3f1f573f7b3bb430ddff48ae14a08cc8b636",
-        .zeroTemplate = "zero_s9_template",
-        .zeroTemplateSize = 65536,
-        .zeroTemplateSHA256 = "9c04e4cff00cd8635cbf1cb25544193eb613a52d53461d7d3206fe166ff65cfe",
-        .zeroMapCount = 1,
+        .zeroTemplate = "zero_h18u_template",
+        .zeroTemplateSize = 81920,
+        .zeroTemplateSHA256 = "7c9ee47b56f37cffcf947ef724e1004f4c34dd649633f8d5bd2bf37559bef976",
+        .zeroMapCount = 2,
     },
     {
         // Read-only row: upstream's own read-only proof branch.  No arbitrary write, so the forged exact graph is never built.
