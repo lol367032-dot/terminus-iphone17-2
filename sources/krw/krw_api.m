@@ -251,6 +251,10 @@ int krw_init(krw_log_block_t logger) {
             Hex64(gContext.slide), Hex64(gContext.runtimeKernelBase),
             (unsigned long long)gContext.capabilities,
             ElapsedMilliseconds(start)]];
+        fprintf(stderr, "KRW_API INIT: OK slide=0x%llx capabilities=0x%llx elapsed=%llums\n",
+            (unsigned long long)gContext.slide,
+            (unsigned long long)gContext.capabilities,
+            ElapsedMilliseconds(start));
         return KRWStatusOK;
     } @finally {
         [lock unlock];

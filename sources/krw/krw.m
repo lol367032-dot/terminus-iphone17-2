@@ -5013,9 +5013,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                               @"process hash collision link")) break;
             }
             if (!selfProc) {
+                fprintf(stderr, "PIDHASH CHAIN: FAIL pid=%u not found\n", (unsigned)getpid());
                 failure = failure ?: @"app PID is absent from its process hash bucket";
                 break;
             }
+            fprintf(stderr, "PIDHASH CHAIN: OK selfProc=%llx\n", (unsigned long long)selfProc);
             uint64_t procRO = 0, task = 0, map = 0, pmap = 0;
             uint64_t rootVA = 0, rootPA = 0;
             if (!readPointer(selfProc + 0x18, &procRO,
@@ -5026,6 +5028,10 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                 !readWord(pmap, &rootVA, @"app page-table root") ||
                 !readWord(pmap + 8, &rootPA,
                           @"app physical page-table root")) break;
+            fprintf(stderr, "PROC CHAIN: procRO=%llx task=%llx map=%llx pmap=%llx rootVA=%llx rootPA=%llx\n",
+                (unsigned long long)procRO, (unsigned long long)task,
+                (unsigned long long)map, (unsigned long long)pmap,
+                (unsigned long long)rootVA, (unsigned long long)rootPA);
             rootVA = SocketPreflightPointer(rootVA);
             if (!IsSocketPreflightPointer(rootVA) || !rootPA ||
                 (rootVA & pageMask) != (rootPA & pageMask)) {
@@ -5187,6 +5193,9 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                 failure = failure ?: @"receive descriptor chain is invalid";
                 break;
             }
+            fprintf(stderr, "SOCKET ADDR: socket=%llx fileproc=%llx fileglob=%llx\n",
+                (unsigned long long)socketAddress, (unsigned long long)fileproc,
+                (unsigned long long)fileglob);
 
             // The new socket has zero queued bytes, control bytes, and
             // buffer links. Its limits were read before the ANE setup.
@@ -5228,6 +5237,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                     operationError.localizedDescription ?: @"unknown"];
                 break;
             }
+            fprintf(stderr, "SOCKET TAIL: installed via H18 exact write\n");
             uint64_t installQueue[6];
             memcpy(installQueue, savedQueue, sizeof(installQueue));
             for (unsigned link = 3; link < 6; ++link)
@@ -5367,7 +5377,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                 }
             }
             passed = YES;
+            fprintf(stderr, "SOCKET CARRIER: ALL CHECKS PASSED\n");
         } while (0);
+        if (!passed) {
+            fprintf(stderr, "SOCKET CARRIER: FAIL reason=%s\n",
+                failure ? [failure UTF8String] : "unknown");
+        }
     } @finally {
         if (scratchNeedsRestore && scratchSaved &&
             setupWrites == 0x3f && page != MAP_FAILED &&

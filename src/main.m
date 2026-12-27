@@ -5,6 +5,7 @@
 #import <mach/task_info.h>
 
 #import <UIKit/UIKit.h>
+#import <stdio.h>
 #import <stdlib.h>
 #import <string.h>
 #import <sys/sysctl.h>
@@ -2069,7 +2070,9 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         krw_log_block_t logger = ^(NSString *line) {
             [self appendLog:line];
         };
+        fprintf(stderr, "INIT: calling krw_init\n");
         int status = krw_init(logger);
+        fprintf(stderr, "INIT: krw_init returned %d\n", status);
 
         if (status == KRWStatusSlideStaged) {
             if (kaslrOnly) {
@@ -2082,11 +2085,14 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             status = krw_init(logger);
         }
         if (status != KRWStatusOK) {
+            fprintf(stderr, "INIT: FAIL status=%d error=%s\n", status,
+                [krw_last_error() UTF8String]);
             [self appendStage:@"FAIL"];
             [self append:krw_last_error() ?: @"Initialization failed."];
             [self finish:status];
             return;
         }
+        fprintf(stderr, "INIT: OK\n");
 
         if ([arguments containsObject:@"--bulk-api-proof"]) {
             [self setRunTitle:@"TESTING"];
@@ -2236,16 +2242,8 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         NSString *machine = [SystemValue("hw.machine") lowercaseString];
         NSString *build = SystemValue("kern.osversion");
 
-        // For iphone17,2 / 24A446: auto-run socket target probe to find addresses
-        if ([machine isEqualToString:@"iphone17,2"] &&
-            [build isEqualToString:@"24A446"]) {
-            [self setRunTitle:@"SOCKET PROBE"];
-            [self appendStage:@"2/2  socket target scan (24A446)"];
-            int spStatus = [self runSocketTargetProbe];
-            [self appendStage:spStatus == KRWStatusOK ? @"PASS" : @"FAIL"];
-            [self finish:spStatus];
-            return;
-        }
+        // Socket target addresses for 24A446 are already in kSocketTargets.
+        // Skip the automatic scan and fall through to the regression suite.
 
         // A zero read guard is reported only after this session has opened
         // its socket carrier and stopped ANE. Select its cleanup path from
@@ -2262,15 +2260,20 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                    [build isEqualToString:@"24A94425"]) {
             suite = @"libkrw conformance";
         }
+        fprintf(stderr, "SUITE: %s stableSocket=%d proofDuringInit=%d\n",
+            [suite UTF8String], stableSocket, proofDuringInit);
         if (stableSocket || !proofDuringInit) {
             [self setRunTitle:@"TESTING"];
             [self appendStage:[NSString stringWithFormat:@"2/2  %@", suite]];
             [self append:stableSocket ?
                 @"Checking a kernel read, write, restore, and 128 socket reads." :
                 @"Verifying read, write, allocation and exact restore."];
+            fprintf(stderr, "PROBE: running krw_run_probe\n");
             status = krw_run_probe();
+            fprintf(stderr, "PROBE: krw_run_probe returned %d\n", status);
             if (status != KRWStatusOK) {
                 NSString *proofError = [krw_last_error() copy];
+                fprintf(stderr, "PROBE: FAIL %s\n", [proofError UTF8String]);
                 if (stableSocket) {
                     int closeStatus = krw_deinit();
                     if (closeStatus != KRWStatusOK) {
@@ -2287,16 +2290,23 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
 
         KRWInfo info = krw_info();
         if (stableSocket) {
+            fprintf(stderr, "DEINIT: closing socket carrier\n");
             status = krw_deinit();
             if (status != KRWStatusOK) {
+                fprintf(stderr, "DEINIT: FAIL %s\n",
+                    [krw_last_error() UTF8String]);
                 [self appendStage:@"FAIL"];
                 [self append:[NSString stringWithFormat:
                     @"Socket cleanup failed: %@", krw_last_error()]];
                 [self finish:status];
                 return;
             }
+            fprintf(stderr, "DEINIT: OK\n");
         }
         [self appendStage:@"PASS"];
+        fprintf(stderr, "RESULT: PASS suite=%s base=0x%llx slide=0x%llx caps=0x%llx\n",
+            [suite UTF8String], info.kernelBase, info.kernelSlide,
+            info.capabilities);
         [self append:[NSString stringWithFormat:@"%@ passed.", suite]];
         [self append:[NSString stringWithFormat:
             @"Kernel base: %#llx\nKernel slide: %#llx\nCapabilities: %#llx",
