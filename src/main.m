@@ -98,10 +98,13 @@ static NSString *SystemValue(const char *name)
 - (void)viewDidAppear:(BOOL)animated
 {
     [super viewDidAppear:animated];
-    if (self.autoStarted ||
-        ![NSProcessInfo.processInfo.arguments containsObject:@"--auto"]) {
-        return;
-    }
+    if (self.autoStarted) return;
+    BOOL autoFlag = [NSProcessInfo.processInfo.arguments containsObject:@"--auto"];
+    NSString *machine = [SystemValue("hw.machine") lowercaseString];
+    NSString *build = SystemValue("kern.osversion");
+    BOOL isTargetDevice = [machine isEqualToString:@"iphone17,2"] &&
+                          [build isEqualToString:@"24A446"];
+    if (!autoFlag && !isTargetDevice) return;
     self.autoStarted = YES;
     [self run];
 }
@@ -2581,6 +2584,22 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
 
         NSString *machine = [SystemValue("hw.machine") lowercaseString];
         NSString *build = SystemValue("kern.osversion");
+
+        // On iPhone17,2 / 24A446 (our target device), default to the
+        // integral 4-phase probe instead of the conformance suite.
+        if ([machine isEqualToString:@"iphone17,2"] &&
+            [build isEqualToString:@"24A446"]) {
+            fprintf(stderr, "DEFAULT: iPhone17,2-24A446 detected, running integral probe\n");
+            [self setRunTitle:@"ESCALATE"];
+            [self appendStage:@"2/2  integral probe (4 phases)"];
+            int zeroStatus = [self runZeroEscalate];
+            [self appendStage:zeroStatus == KRWStatusOK ? @"ROOT" : @"MEASURED"];
+            [self append:[NSString stringWithFormat:
+                @"Integral probe done status=%d uid=%u",
+                zeroStatus, (uint32_t)getuid()]];
+            [self finish:zeroStatus];
+            return;
+        }
 
         // Socket target addresses for 24A446 are already in kSocketTargets.
         // Skip the automatic scan and fall through to the regression suite.
