@@ -5084,14 +5084,14 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             [self emit:[NSString stringWithFormat:
                 @"SESSION1_PROC selfProc=%@", Hex64(selfProc)]];
 
-            // --- End session 1, cooldown, start session 2 ---
-            {
-                NSError *endErr = nil;
-                [self endBulkReadSessionWithError:&endErr];
-                bulkActive = NO;
-            }
-            [self emit:@"SESSION1_END starting 3s cooldown before session 2"];
-            usleep(3000000);
+            // --- Skip session 1 cleanup (saves 2 write64_max) ---
+            // Don't call endBulkReadSession — it costs 2 write64_max
+            // for pointer+ack restore.  Session 2's beginBulkRead
+            // overwrites all controls anyway.  10s cooldown for ANE
+            // recovery (3s was not enough — v47 crashed at 28 total).
+            bulkActive = NO;
+            [self emit:@"SESSION1_END skip cleanup (save 2 ops), 10s cooldown"];
+            usleep(10000000);
 
             {
                 NSError *bulkErr2 = nil;
