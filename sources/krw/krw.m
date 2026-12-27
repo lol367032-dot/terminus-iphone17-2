@@ -220,7 +220,7 @@ static const KRWSocketTarget kSocketTargets[] = {
      0xfffffff007c631b8ULL, 0xfffffff007c631c0ULL,
      0xfffffff00acc0038ULL},
     {"iphone17,2-24A446", 0xfffffff00b834318ULL,
-     0xfffffff007e8ab48ULL, 0xfffffff007e8ab50ULL,
+     0xfffffff007e8bbf8ULL, 0xfffffff007e8bc00ULL,
      0xfffffff00b7900b8ULL},
 };
 
