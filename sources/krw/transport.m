@@ -482,6 +482,11 @@ static BOOL KRWDirectLoadClonedModel(
     BOOL _useH12CloneTransport;
     BOOL _stopReadRetriesAfterObservedStore;
     BOOL _started;
+    Class _daemonConnClass;
+    id _daemonConn;
+    SEL _daemonLoadSel;
+    NSUInteger _daemonRotationCount;
+    BOOL _useDaemonConn;
 }
 @end
 
@@ -641,11 +646,58 @@ static BOOL KRWDirectLoadClonedModel(
         _pendingUnloads = 0;
         _unloadFailureCount = 0;
         _lastUnloadFailure = nil;
+        _daemonConnClass = NSClassFromString(@"_ANEDaemonConnection");
+        if (_daemonConnClass) {
+            SEL connSel = NSSelectorFromString(@"daemonConnection");
+            if ([(id)_daemonConnClass respondsToSelector:connSel]) {
+                _daemonConn = ((id (*)(id, SEL))objc_msgSend)(
+                    (id)_daemonConnClass, connSel);
+                if (_daemonConn) [_heldObjects addObject:_daemonConn];
+            }
+            _daemonLoadSel = NSSelectorFromString(
+                @"loadModel:sandboxExtension:options:qos:withReply:");
+        }
+        _daemonRotationCount = 0;
+        _useDaemonConn = NO;
+
         KRWResetLoadJournal();
         KRWAppendLoadJournal([NSString stringWithFormat:
-            @"TRANSPORT_START qos=%u mode=%@", _qos,
-            _useH12CloneTransport ? @"h12-compiler-clone" : @"direct"]);
+            @"TRANSPORT_START qos=%u mode=%@ daemon=%@", _qos,
+            _useH12CloneTransport ? @"h12-compiler-clone" : @"direct",
+            _daemonConn ? @"yes" : @"no"]);
         _started = YES;
+        return YES;
+    }
+}
+
+- (BOOL)rotateDaemonConnectionWithError:(NSError **)error {
+    @synchronized (self) {
+        if (!_daemonConnClass) {
+            if (error) *error = KRWTransportError(
+                70, @"_ANEDaemonConnection class not available");
+            return NO;
+        }
+        SEL connSel = NSSelectorFromString(@"daemonConnection");
+        if (![(id)_daemonConnClass respondsToSelector:connSel]) {
+            if (error) *error = KRWTransportError(
+                71, @"daemonConnection selector not found");
+            return NO;
+        }
+        _daemonConn = nil;
+        usleep(50000);
+        _daemonConn = ((id (*)(id, SEL))objc_msgSend)(
+            (id)_daemonConnClass, connSel);
+        if (!_daemonConn) {
+            if (error) *error = KRWTransportError(
+                72, @"fresh daemon connection returned nil");
+            return NO;
+        }
+        [_heldObjects addObject:_daemonConn];
+        _useDaemonConn = YES;
+        _daemonRotationCount++;
+        KRWAppendLoadJournal([NSString stringWithFormat:
+            @"ROTATE_DAEMON rotation=%lu",
+            (unsigned long)_daemonRotationCount]);
         return YES;
     }
 }
@@ -1210,10 +1262,36 @@ static BOOL KRWDirectLoadClonedModel(
                     (unsigned long)_sequence, (unsigned long)attempt,
                     (unsigned long)KRWLoadRetryLimit, tag, filename]);
                 @try {
-                    loaded = ((BOOL (*)(id, SEL, id, id, unsigned int,
-                                        NSError **))objc_msgSend)(
-                        _client, _loadSelector, model, options, _qos,
-                        &loadError);
+                    if (_useDaemonConn && _daemonConn && _daemonLoadSel) {
+                        __block BOOL dcOK = NO;
+                        __block uint64_t dcHandle = 0;
+                        dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+                        void (^reply)(BOOL, uint64_t, uint64_t) =
+                            ^(BOOL s, uint64_t a2, uint64_t a3) {
+                            dcOK = s; dcHandle = a3;
+                            dispatch_semaphore_signal(sem);
+                        };
+                        ((void (*)(id, SEL, id, id, id, uint32_t, id))
+                            objc_msgSend)(
+                            _daemonConn, _daemonLoadSel,
+                            model, (id)nil, options, (uint32_t)_qos,
+                            reply);
+                        long w = dispatch_semaphore_wait(sem,
+                            dispatch_time(DISPATCH_TIME_NOW,
+                                          30LL * NSEC_PER_SEC));
+                        loaded = (w == 0 && dcOK);
+                        if (!loaded) {
+                            loadError = KRWTransportError(73,
+                                [NSString stringWithFormat:
+                                    @"daemon load failed w=%ld ok=%d ph=0x%llx",
+                                    w, dcOK, (unsigned long long)dcHandle]);
+                        }
+                    } else {
+                        loaded = ((BOOL (*)(id, SEL, id, id, unsigned int,
+                                            NSError **))objc_msgSend)(
+                            _client, _loadSelector, model, options, _qos,
+                            &loadError);
+                    }
                 } @catch (NSException *exception) {
                     caught = exception;
                 }
