@@ -5051,6 +5051,36 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                 Hex64(paptTable),
                 Hex64(target->apertureTablePointer), Hex64(self.slide),
                 Hex64(rootVA), Hex64(rootPA)]];
+            // Dump 16 qwords from paptTable to diagnose structure layout
+            for (int batch = 0; batch < 2; batch++) {
+                NSMutableString *dump = [NSMutableString stringWithFormat:
+                    @"PAPT_HEX%d", batch];
+                for (int qi = 0; qi < 8; qi++) {
+                    int idx = batch * 8 + qi;
+                    uint64_t addr = paptTable + (uint64_t)idx * 8;
+                    uint64_t val = 0;
+                    if (IsSocketPreflightPointer(addr) &&
+                        readWord(addr, &val, @"papt-hex-dump")) {
+                        [dump appendFormat:@" [+%02x]=%llx", idx * 8,
+                            (unsigned long long)val];
+                    } else {
+                        [dump appendFormat:@" [+%02x]=ERR", idx * 8];
+                    }
+                }
+                [self emit:dump];
+            }
+            // Also dump the count from apertureCountPointer
+            {
+                uint64_t apertureCount = 0;
+                if (readWord(target->apertureCountPointer + self.slide,
+                             &apertureCount, @"aperture-count")) {
+                    [self emit:[NSString stringWithFormat:
+                        @"APERTURE_COUNT=%llu (%@)",
+                        (unsigned long long)apertureCount,
+                        Hex64(apertureCount)]];
+                }
+            }
+
             KRWPAPTRange rangeStorage[16] = {0};
             KRWPAPTRange *rangeCache = rangeStorage;
             __block BOOL rangeCountKnown = NO;
