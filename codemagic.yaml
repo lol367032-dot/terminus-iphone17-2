@@ -22,11 +22,23 @@ workflows:
             IPHONEOS_DEPLOYMENT_TARGET="$TARGET" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             | tee build.log
+      - name: Build dropbear ssh server (best effort)
+        script: |
+          bash "$SRCROOT/tools/build_dropbear.sh" || echo "DROPBEAR_BUILD_FAILED"
       - name: Package IPA
         script: |
           APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
           echo "app: $APP"
           if [ -z "$APP" ]; then echo "no .app produced"; tail -60 build.log; exit 1; fi
+          if [ -f build/ssh/dropbear ]; then
+            cp build/ssh/dropbear "$APP/dropbear"
+            cp build/ssh/dropbearkey "$APP/dropbearkey" 2>/dev/null || true
+            chmod +x "$APP/dropbear" "$APP/dropbearkey" 2>/dev/null || true
+            echo "dropbear injecte dans le bundle"
+            ls -l "$APP/dropbear" || true
+          else
+            echo "pas de dropbear dans le bundle"
+          fi
           mkdir -p ipa/Payload
           cp -r "$APP" ipa/Payload/
           cd ipa && zip -qry ../Terminus.ipa Payload

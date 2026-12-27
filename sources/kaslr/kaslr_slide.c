@@ -525,6 +525,17 @@ static void sq_tune(void)
 	if (margin && *margin) {
 		unsigned long v = strtoul(margin, NULL, 10);
 		sq_margin = (size_t)v << 20;
+	} else {
+		/* iPhone17,2 (A18 Pro, 8 GB) needs 1536 MB margin to survive
+		   jetsam during the ANE spray without DVT env override. */
+		size_t len = 0;
+		sysctlbyname("hw.machine", NULL, &len, NULL, 0);
+		if (len > 0 && len < 64) {
+			char machine[64];
+			sysctlbyname("hw.machine", machine, &len, NULL, 0);
+			if (strncasecmp(machine, "iPhone17,", 9) == 0)
+				sq_margin = 1536ull << 20;
+		}
 	}
 	const char *cap = getenv("KSLIDE_SPRAY_MB");
 	if (cap && *cap) {
