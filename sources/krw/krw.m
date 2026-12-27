@@ -5092,6 +5092,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             failure = @"PROBE_COMPLETE: aperture writable, socket carrier deferred";
             break;
 
+#if 0 // Socket carrier — deferred until aperture is proven writable
             // Linear phys→virt mapping using the delta from the known
             // page-table root pair.  No PAPT symbol lookup needed.
             BOOL (^mapPhysical)(uint64_t, uint64_t *) =
@@ -5441,6 +5442,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             }
             passed = YES;
             fprintf(stderr, "SOCKET CARRIER: ALL CHECKS PASSED\n");
+#endif // Socket carrier deferred
         } while (0);
         if (bulkActive) {
             NSError *cleanErr = nil;
