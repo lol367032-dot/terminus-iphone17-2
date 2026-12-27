@@ -4981,7 +4981,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             // ANE health probe: one write64_max to scratch, measure time.
             // Healthy ANE: <50ms. Degraded: >100ms. Abort if degraded.
             {
-                uint64_t probeAddr = self.scratchBase + self.slide;
+                uint64_t probeAddr = self.scratchAddress;
                 uint64_t probeVal = 0;
                 NSError *probeErr = nil;
                 uint64_t t0 = mach_absolute_time();
