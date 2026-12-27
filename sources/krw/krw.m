@@ -5085,10 +5085,16 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                 @"SESSION1_PROC selfProc=%@", Hex64(selfProc)]];
 
             // --- Skip session 1 cleanup (saves 2 write64_max) ---
-            // Don't call endBulkReadSession — it costs 2 write64_max
-            // for pointer+ack restore.  Session 2's beginBulkRead
-            // overwrites all controls anyway.  10s cooldown for ANE
-            // recovery (3s was not enough — v47 crashed at 28 total).
+            // Reset ivars without the pointer+ack restore writes.
+            // Session 2's beginBulkRead overwrites all controls anyway.
+            _bulkReadSessionActive = NO;
+            _bulkReadAckReady = NO;
+            _bulkReadPointerUncertain = NO;
+            _bulkReadAckPointerUncertain = NO;
+            if (_bulkReadBufferedLogging) {
+                _bulkReadBufferedLogging = NO;
+                [_transport endBufferedJournal];
+            }
             bulkActive = NO;
             [self emit:@"SESSION1_END skip cleanup (save 2 ops), 10s cooldown"];
             usleep(10000000);
