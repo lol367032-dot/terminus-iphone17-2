@@ -5046,6 +5046,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                 (unsigned long long)self.slide,
                 (unsigned long long)(target->apertureTablePointer + self.slide),
                 (unsigned long long)paptTable);
+            [self emit:[NSString stringWithFormat:
+                @"SOCKET_DIAG paptTable=%@ tablePtr=%@+%@ rootVA=%@ rootPA=%@",
+                Hex64(paptTable),
+                Hex64(target->apertureTablePointer), Hex64(self.slide),
+                Hex64(rootVA), Hex64(rootPA)]];
             KRWPAPTRange rangeStorage[16] = {0};
             KRWPAPTRange *rangeCache = rangeStorage;
             __block BOOL rangeCountKnown = NO;
@@ -5087,27 +5092,43 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                         rangeIndex, (unsigned long long)entry,
                         (unsigned long long)range->physicalStart,
                         range->pageCount);
+                    [self emit:[NSString stringWithFormat:
+                        @"APERTURE RANGE[%u] entry=%@ physStart=%@ pageCount=%u",
+                        rangeIndex, Hex64(entry), Hex64(range->physicalStart),
+                        range->pageCount]];
                 }
                 uint64_t span = 0, physicalEnd = 0;
                 if (!range->physicalStart) {
                     fprintf(stderr, "APERTURE FAIL[%u]: physicalStart is zero\n", rangeIndex);
+                    [self emit:[NSString stringWithFormat:
+                        @"APERTURE FAIL[%u] physicalStart=0 entry=%@ pageCount=%u",
+                        rangeIndex, Hex64(entry), range->pageCount]];
                     failure = @"physical-aperture range bounds are invalid";
                     return -1;
                 }
                 if ((range->physicalStart & pageMask) != 0) {
                     fprintf(stderr, "APERTURE FAIL[%u]: physicalStart=%llx not aligned (pageMask=%llx)\n",
                         rangeIndex, (unsigned long long)range->physicalStart, (unsigned long long)pageMask);
+                    [self emit:[NSString stringWithFormat:
+                        @"APERTURE FAIL[%u] physicalStart=%@ not aligned pageMask=%@",
+                        rangeIndex, Hex64(range->physicalStart), Hex64(pageMask)]];
                     failure = @"physical-aperture range bounds are invalid";
                     return -1;
                 }
                 if (range->pageCount == 0) {
                     fprintf(stderr, "APERTURE FAIL[%u]: pageCount is zero\n", rangeIndex);
+                    [self emit:[NSString stringWithFormat:
+                        @"APERTURE FAIL[%u] pageCount=0 physicalStart=%@",
+                        rangeIndex, Hex64(range->physicalStart)]];
                     failure = @"physical-aperture range bounds are invalid";
                     return -1;
                 }
                 if (range->pageCount > 0x100000) {
                     fprintf(stderr, "APERTURE FAIL[%u]: pageCount=%u exceeds 0x100000\n",
                         rangeIndex, range->pageCount);
+                    [self emit:[NSString stringWithFormat:
+                        @"APERTURE FAIL[%u] pageCount=%u exceeds 0x100000 physicalStart=%@",
+                        rangeIndex, range->pageCount, Hex64(range->physicalStart)]];
                     failure = @"physical-aperture range bounds are invalid";
                     return -1;
                 }
@@ -5116,6 +5137,9 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                     __builtin_add_overflow(range->physicalStart, span,
                                            &physicalEnd)) {
                     fprintf(stderr, "APERTURE FAIL[%u]: overflow in span computation\n", rangeIndex);
+                    [self emit:[NSString stringWithFormat:
+                        @"APERTURE FAIL[%u] overflow physicalStart=%@ pageCount=%u",
+                        rangeIndex, Hex64(range->physicalStart), range->pageCount]];
                     failure = @"physical-aperture range bounds are invalid";
                     return -1;
                 }

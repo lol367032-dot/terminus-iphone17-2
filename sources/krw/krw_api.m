@@ -627,6 +627,16 @@ BOOL krw_is_ready(void) {
     }
 }
 
+BOOL krw_is_socket_carrier_active(void) {
+    NSRecursiveLock *lock = GlobalLock();
+    [lock lock];
+    @try {
+        return gContext.isStableSocketCarrierActive;
+    } @finally {
+        [lock unlock];
+    }
+}
+
 KRWInfo krw_info(void) {
     NSRecursiveLock *lock = GlobalLock();
     [lock lock];

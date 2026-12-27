@@ -95,6 +95,7 @@ FOUNDATION_EXPORT int krw_kwritebuf(uint64_t kaddr,
                                     const void *input,
                                     size_t size);
 FOUNDATION_EXPORT BOOL krw_is_ready(void);
+FOUNDATION_EXPORT BOOL krw_is_socket_carrier_active(void);
 FOUNDATION_EXPORT KRWInfo krw_info(void);
 FOUNDATION_EXPORT NSString *krw_last_error(void);
 FOUNDATION_EXPORT int krw_run_probe(void);
