@@ -229,21 +229,23 @@ int krw_init(krw_log_block_t logger) {
         if ([gContext supportsStableSocketCarrier]) {
             NSError *carrierError = nil;
             if (![gContext openStableSocketCarrierWithError:&carrierError]) {
-                return SetError(KRWStatusVerificationFailed,
-                    carrierError.localizedDescription ?: gContext.lastError);
+                fprintf(stderr, "KRW_API SOCKET_CARRIER: FAILED (non-fatal) reason=%s\n",
+                    (carrierError.localizedDescription ?: gContext.lastError).UTF8String);
+                [gContext recordAPIEvent:[NSString stringWithFormat:
+                    @"KRW_API SOCKET_CARRIER FAILED (non-fatal): %@",
+                    carrierError.localizedDescription ?: gContext.lastError]];
+            } else {
+                if (![gContext quiesceTransportWithTimeout:
+                        KRWDeinitQuiesceTimeout error:&carrierError]) {
+                    NSError *closeError = nil;
+                    [gContext closeStableSocketCarrierWithError:&closeError];
+                    fprintf(stderr, "KRW_API SOCKET_CARRIER: ANE stop failed (non-fatal)\n");
+                } else {
+                    [gContext markStableSocketCarrierANEStopped];
+                    [gContext recordAPIEvent:
+                        @"KRW_API SOCKET_CARRIER ready ane_stopped=1"];
+                }
             }
-            if (![gContext quiesceTransportWithTimeout:
-                    KRWDeinitQuiesceTimeout error:&carrierError]) {
-                NSError *closeError = nil;
-                [gContext closeStableSocketCarrierWithError:&closeError];
-                return SetError(KRWStatusPrimitiveFailed,
-                    [NSString stringWithFormat:@"ANE stop failed: %@; socket cleanup: %@",
-                    carrierError.localizedDescription ?: @"unknown",
-                    closeError.localizedDescription ?: @"complete"]);
-            }
-            [gContext markStableSocketCarrierANEStopped];
-            [gContext recordAPIEvent:
-                @"KRW_API SOCKET_CARRIER ready ane_stopped=1"];
         }
         gLastError = @"";
         [gContext recordAPIEvent:[NSString stringWithFormat:
@@ -312,11 +314,7 @@ int krw_kreadbuf(uint64_t address, void *output, size_t size) {
     @try {
         int status = ValidateBuffer(address, output, size, @"kreadbuf");
         if (status != KRWStatusOK || size == 0) return status;
-        if ([gContext supportsStableSocketCarrier]) {
-            if (![gContext isStableSocketCarrierActive]) {
-                return SetError(KRWStatusNotReady,
-                    @"stable socket carrier is not ready for kreadbuf");
-            }
+        if ([gContext isStableSocketCarrierActive]) {
             NSError *socketError = nil;
             if (![gContext socketCarrierReadAtAddress:address output:output
                                                  size:size error:&socketError]) {
@@ -368,7 +366,7 @@ int krw_kread_bulk_session_begin(void) {
             return SetError(KRWStatusNotReady,
                 @"bulk session requested before KRW initialization");
         }
-        if ([gContext supportsStableSocketCarrier]) {
+        if ([gContext isStableSocketCarrierActive]) {
             return SetError(KRWStatusInvalidArgument,
                 @"bulk ANE session is unavailable after socket carrier setup");
         }
@@ -425,7 +423,7 @@ int krw_kmax64(uint64_t address, uint64_t value) {
         if (!gContext.ready) {
             return SetError(KRWStatusNotReady, @"kmax64 before krw_init");
         }
-        if ([gContext supportsStableSocketCarrier]) {
+        if ([gContext isStableSocketCarrierActive]) {
             return SetError(KRWStatusInvalidArgument,
                 @"atomic kmax64 is unavailable after ANE stops");
         }
@@ -458,7 +456,7 @@ int krw_kzero64(uint64_t address) {
         if (!gContext.ready) {
             return SetError(KRWStatusNotReady, @"kzero64 before krw_init");
         }
-        if ([gContext supportsStableSocketCarrier]) {
+        if ([gContext isStableSocketCarrierActive]) {
             uint64_t zero = 0;
             return krw_kwritebuf(address, &zero, sizeof(zero));
         }
@@ -491,7 +489,7 @@ int krw_kwrite64_exact(uint64_t address, uint64_t value) {
         if (!gContext.ready) {
             return SetError(KRWStatusNotReady, @"kwrite64_exact before krw_init");
         }
-        if ([gContext supportsStableSocketCarrier]) {
+        if ([gContext isStableSocketCarrierActive]) {
             return krw_kwritebuf(address, &value, sizeof(value));
         }
         NSError *error = nil;
@@ -573,11 +571,7 @@ int krw_kwritebuf(uint64_t address, const void *input, size_t size) {
     @try {
         int status = ValidateBuffer(address, input, size, @"kwritebuf");
         if (status != KRWStatusOK || size == 0) return status;
-        if ([gContext supportsStableSocketCarrier]) {
-            if (![gContext isStableSocketCarrierActive]) {
-                return SetError(KRWStatusNotReady,
-                    @"stable socket carrier is not ready for kwritebuf");
-            }
+        if ([gContext isStableSocketCarrierActive]) {
             NSError *socketError = nil;
             if (![gContext socketCarrierWriteAtAddress:address input:input
                                                   size:size error:&socketError]) {
@@ -676,7 +670,7 @@ int krw_run_probe(void) {
     NSRecursiveLock *lock = GlobalLock();
     [lock lock];
     @try {
-        return gContext && [gContext supportsStableSocketCarrier] ?
+        return gContext && [gContext isStableSocketCarrierActive] ?
             RunStableAPIRegressionLocked() : RunProofLocked();
     } @finally {
         [lock unlock];
@@ -691,7 +685,7 @@ int krw_run_bulk_probe(void) {
             return SetError(KRWStatusNotReady,
                 @"bulk probe requested before init");
         }
-        if ([gContext supportsStableSocketCarrier]) {
+        if ([gContext isStableSocketCarrierActive]) {
             return SetError(KRWStatusInvalidArgument,
                 @"bulk ANE probe is unavailable after socket carrier setup");
         }
