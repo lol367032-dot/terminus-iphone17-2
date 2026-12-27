@@ -11,8 +11,6 @@
 #import <unistd.h>
 #import <fcntl.h>
 #import <errno.h>
-#import <sys/wait.h>
-#import <spawn.h>
 #import <netinet/in.h>
 #import <sys/socket.h>
 
@@ -38,7 +36,6 @@ static NSString *SystemValue(const char *name)
 @property(nonatomic) BOOL running;
 @property(nonatomic) BOOL autoStarted;
 @property(nonatomic) BOOL suppressRunLog;
-@property(nonatomic) NSMutableArray<NSString *> *extraArguments;
 @end
 
 @implementation TerminusViewController
@@ -98,58 +95,14 @@ static NSString *SystemValue(const char *name)
 - (void)viewDidAppear:(BOOL)animated
 {
     [super viewDidAppear:animated];
-    [self loadProbeConfiguration];
-    if (self.autoStarted || ![self hasArgument:@"--auto"]) {
+    if (self.autoStarted ||
+        ![NSProcessInfo.processInfo.arguments containsObject:@"--auto"]) {
         return;
     }
     self.autoStarted = YES;
     [self run];
 }
 
-
-- (void)loadProbeConfiguration
-{
-    NSArray<NSString *> *directories = NSSearchPathForDirectoriesInDomains(
-        NSDocumentDirectory, NSUserDomainMask, YES);
-    if (!directories.count) return;
-    NSString *path = [directories.firstObject
-        stringByAppendingPathComponent:@"krw_probe.txt"];
-    NSString *text = [NSString stringWithContentsOfFile:path
-                                               encoding:NSUTF8StringEncoding
-                                                  error:NULL];
-    if (!text.length) return;
-    NSMutableArray<NSString *> *extra = [NSMutableArray array];
-    NSMutableArray<NSString *> *envs = [NSMutableArray array];
-    for (NSString *raw in [text componentsSeparatedByString:@"\n"]) {
-        NSString *line = [raw stringByTrimmingCharactersInSet:
-            [NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        if (!line.length) continue;
-        if ([line hasPrefix:@"ARG:"]) {
-            NSString *rest = [line substringFromIndex:4];
-            for (NSString *token in [rest componentsSeparatedByString:@" "]) {
-                if (token.length) [extra addObject:token];
-            }
-        } else if ([line hasPrefix:@"ENV:"]) {
-            NSString *kv = [line substringFromIndex:4];
-            NSRange eq = [kv rangeOfString:@"="];
-            if (eq.location != NSNotFound) {
-                NSString *key = [kv substringToIndex:eq.location];
-                NSString *value = [kv substringFromIndex:eq.location + 1];
-                setenv([key UTF8String], [value UTF8String], 1);
-                [envs addObject:[NSString stringWithFormat:@"%@=%@", key, value]];
-            }
-        }
-    }
-    self.extraArguments = extra;
-    [self append:[NSString stringWithFormat:
-        @"PROBE CONFIG args=%@ env=%@", extra, envs]];
-}
-
-- (BOOL)hasArgument:(NSString *)name
-{
-    if ([NSProcessInfo.processInfo.arguments containsObject:name]) return YES;
-    return [self.extraArguments containsObject:name];
-}
 
 - (NSString *)runLogPath
 {
@@ -1615,8 +1568,6 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         @"/private/var/mobile/Library/krw_cap.txt",
         @"/private/var/db/krw_cap.txt",
         @"/usr/local/krw_cap.txt",
-        @"/private/var/Library/LaunchDaemons/krw_cap.plist",
-        @"/private/var/LaunchDaemons/krw_cap.plist",
     ];
     for (NSString *path in paths) {
         int fd = open(path.fileSystemRepresentation,
@@ -1667,7 +1618,6 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
     NSArray<NSString *> *binaries = @[
         @"/bin/sh", @"/bin/ls", @"/usr/bin/ssh", @"/usr/sbin/sshd",
         @"/usr/bin/dropbear", @"/var/jb/usr/sbin/sshd",
-        @"/etc/passwd", @"/etc/group", @"/bin/launchctl",
     ];
     for (NSString *binary in binaries) {
         [self append:[NSString stringWithFormat:
@@ -1679,37 +1629,6 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         pathForResource:@"embedded" ofType:@"mobileprovision"];
     [self append:[NSString stringWithFormat:@"CAP mobileprovision=%@",
         profile ?: @"absent"]];
-
-    NSString *outputPath = [NSTemporaryDirectory()
-        stringByAppendingPathComponent:@"krw_exec_out.txt"];
-    const char *argv[] = {"/bin/sh", "-c", "id; whoami; echo SHELL_OK", NULL};
-    posix_spawn_file_actions_t actions;
-    posix_spawn_file_actions_init(&actions);
-    posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO,
-        outputPath.fileSystemRepresentation,
-        O_CREAT | O_WRONLY | O_TRUNC, 0644);
-    posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
-    pid_t spawned = 0;
-    int spawnStatus = posix_spawn(&spawned, "/bin/sh", &actions, NULL,
-                                   (char *const *)argv);
-    posix_spawn_file_actions_destroy(&actions);
-    [self append:[NSString stringWithFormat:
-        @"CAP spawn /bin/sh rc=%d pid=%d", spawnStatus, spawned]];
-    if (spawnStatus == 0) {
-        int waitStatus = 0;
-        for (int i = 0; i < 50; ++i) {
-            pid_t done = waitpid(spawned, &waitStatus, WNOHANG);
-            if (done == spawned) break;
-            usleep(100000);
-        }
-        NSString *output = [NSString
-            stringWithContentsOfFile:outputPath
-                             encoding:NSUTF8StringEncoding error:NULL];
-        [self append:[NSString stringWithFormat:
-            @"CAP shell output=%@", [output
-                stringByReplacingOccurrencesOfString:@"\n" withString:@" | "]]];
-        unlink(outputPath.fileSystemRepresentation);
-    }
 }
 
 - (int)runChainProbe
@@ -1883,11 +1802,11 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
-        BOOL kaslrOnly = [self hasArgument:@\"--kaslr-only\"];
+        BOOL kaslrOnly = [arguments containsObject:@"--kaslr-only"];
         BOOL standardProofDuringInit =
-            [self hasArgument:@\"--krw-proof\"];
+            [arguments containsObject:@"--krw-proof"];
         BOOL bulkProofDuringInit =
-            [self hasArgument:@\"--fast-bulk-rw-proof\"];
+            [arguments containsObject:@"--fast-bulk-rw-proof"];
         BOOL proofDuringInit = standardProofDuringInit || bulkProofDuringInit;
         krw_log_block_t logger = ^(NSString *line) {
             [self appendLog:line];
@@ -1911,7 +1830,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             return;
         }
 
-        if ([self hasArgument:@\"--bulk-api-proof\"]) {
+        if ([arguments containsObject:@"--bulk-api-proof"]) {
             [self setRunTitle:@"TESTING"];
             [self appendStage:@"2/2  bulk public API read"];
             int bulkStatus = [self runBulkAPIProof];
@@ -1925,8 +1844,8 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             [self finish:KRWStatusOK];
             return;
         }
-        if ([self hasArgument:@\"--duo\"] ||
-            [self hasArgument:@\"--duo-stage\"]) {
+        if ([arguments containsObject:@"--duo"] ||
+            [arguments containsObject:@"--duo-stage"]) {
             NSInteger stage = 5;
             NSUInteger stageIndex =
                 [arguments indexOfObject:@"--duo-stage"];
@@ -1949,7 +1868,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             [self finish:KRWStatusOK];
             return;
         }
-        if ([self hasArgument:@\"--proc-list-probe\"]) {
+        if ([arguments containsObject:@"--proc-list-probe"]) {
             [self setRunTitle:@"TESTING"];
             [self appendStage:@"2/2  process list probe"];
             int probeStatus = [self runProcListProbe];
@@ -1963,7 +1882,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             [self finish:KRWStatusOK];
             return;
         }
-        if ([self hasArgument:@\"--hash-probe\"]) {
+        if ([arguments containsObject:@"--hash-probe"]) {
             [self setRunTitle:@"TESTING"];
             [self appendStage:@"2/2  PID hash probe"];
             int hashStatus = [self runHashProbe];
@@ -1977,7 +1896,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             [self finish:KRWStatusOK];
             return;
         }
-        if ([self hasArgument:@\"--zero-escalate\"]) {
+        if ([arguments containsObject:@"--zero-escalate"]) {
             [self setRunTitle:@"TESTING"];
             [self appendStage:@"2/2  zero escalation"];
             int zeroStatus = [self runZeroEscalate];
@@ -1991,7 +1910,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             [self finish:KRWStatusOK];
             return;
         }
-        if ([self hasArgument:@\"--write-test-probe\"]) {
+        if ([arguments containsObject:@"--write-test-probe"]) {
             [self setRunTitle:@"TESTING"];
             [self appendStage:@"2/2  write test probe"];
             int writeProbeStatus = [self runWriteTestProbe];
@@ -2005,7 +1924,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             [self finish:KRWStatusOK];
             return;
         }
-        if ([self hasArgument:@\"--chain-probe\"]) {
+        if ([arguments containsObject:@"--chain-probe"]) {
             [self setRunTitle:@"TESTING"];
             [self appendStage:@"2/2  chain probe"];
             int chainStatus = [self runChainProbe];
@@ -2019,7 +1938,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             [self finish:KRWStatusOK];
             return;
         }
-        if ([self hasArgument:@\"--global-probe\"]) {
+        if ([arguments containsObject:@"--global-probe"]) {
             [self setRunTitle:@"TESTING"];
             [self appendStage:@"2/2  global candidate probe"];
             int globalStatus = [self runGlobalProbe];
@@ -2033,7 +1952,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             [self finish:KRWStatusOK];
             return;
         }
-        if ([self hasArgument:@\"--proc-leak-probe\"]) {
+        if ([arguments containsObject:@"--proc-leak-probe"]) {
             [self setRunTitle:@"TESTING"];
             [self appendStage:@"2/2  process leak probe"];
             int leakStatus = [self runProcLeakProbe];
