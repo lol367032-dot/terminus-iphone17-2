@@ -4994,17 +4994,24 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             fprintf(stderr, "PIDHASH DIAG: rawLink=%llx (bucket read OK)\n", rawLink);
             for (unsigned depth = 0; depth < 16 && rawLink; ++depth) {
                 uint64_t link = SocketPreflightPointer(rawLink);
-                uint64_t pidWord = 0;
                 fprintf(stderr, "PIDHASH DIAG: depth=%u rawLink=%llx link=%llx\n", depth, rawLink, link);
                 if (!IsSocketPreflightPointer(link) ||
-                    (link & 7) != 0 || link < 0xa0 ||
-                    !readWord(link - 0x40, &pidWord,
-                              @"process hash PID")) {
+                    (link & 7) != 0 || link < 0xa0) {
                     fprintf(stderr,
                         "PIDHASH DIAG: chain walk broke at depth=%u link=%llx isPtr=%d align=%llu\n",
                         depth, link, IsSocketPreflightPointer(link), link & 7);
                     break;
                 }
+                if (depth == 0) {
+                    for (int off = -0x80; off <= 0x40; off += 8) {
+                        uint64_t sw = 0;
+                        if (readWord(link + off, &sw, @"proc scan"))
+                            fprintf(stderr, "PROCSCAN: link%+d = %llx (lo32=%u)\n", off, sw, (uint32_t)sw);
+                    }
+                }
+                uint64_t pidWord = 0;
+                if (!readWord(link - 0x40, &pidWord,
+                              @"process hash PID")) break;
                 fprintf(stderr, "PIDHASH DIAG: depth=%u pidWord=%llx (want pid=%d)\n", depth, pidWord, getpid());
                 if ((uint32_t)pidWord == (uint32_t)getpid()) {
                     selfProc = link - 0xa0;
