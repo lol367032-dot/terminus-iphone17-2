@@ -4123,9 +4123,30 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     usleep(3000000);
 
     NSError *ackError = nil;
+    uint64_t aneT0 = mach_absolute_time();
     BOOL freezeAckLast = [self write64MaxAtAddress:ackControl
                                              value:UINT64_MAX
                                              error:&ackError];
+    uint64_t aneT1 = mach_absolute_time();
+    {
+        mach_timebase_info_data_t tbi;
+        mach_timebase_info(&tbi);
+        unsigned probeMs = (unsigned)(
+            ((aneT1 - aneT0) * tbi.numer / tbi.denom) / 1000000);
+        [self emit:[NSString stringWithFormat:
+            @"ANE_HEALTH_PROBE first_op=%ums ok=%d", probeMs,
+            freezeAckLast ? 1 : 0]];
+        if (freezeAckLast && probeMs > 100) {
+            [self emit:@"ANE_DEGRADED >100ms — power off fully and retry"];
+            NSError *cleanupError = nil;
+            [self endBulkReadSessionWithError:&cleanupError];
+            return [self fail:
+                [NSString stringWithFormat:
+                    @"ANE degraded (%ums). Power off fully and retry.",
+                    probeMs]
+                code:84 error:error];
+        }
+    }
     usleep(500000);
     BOOL freezeAckCurrent = freezeAckLast &&
         [self write64MaxAtAddress:ackControl + 8 value:0x100
@@ -4977,44 +4998,6 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             memset(page, 0, kKernelPageSize);
             uint64_t *marker = (uint64_t *)((uint8_t *)page + 0x300);
             *marker = originalMarker;
-
-            // ANE health probe: one write64_max to scratch, measure time.
-            // Healthy ANE: <50ms. Degraded: >100ms. Abort if degraded.
-            {
-                uint64_t probeAddr = self.scratchAddress;
-                uint64_t probeVal = 0;
-                NSError *probeErr = nil;
-                uint64_t t0 = mach_absolute_time();
-                BOOL probeOK = [self write64MaxAtAddress:probeAddr
-                                                   value:probeVal
-                                                   error:&probeErr];
-                uint64_t t1 = mach_absolute_time();
-                mach_timebase_info_data_t tbi;
-                mach_timebase_info(&tbi);
-                uint64_t probeNs = (t1 - t0) * tbi.numer / tbi.denom;
-                unsigned probeMs = (unsigned)(probeNs / 1000000);
-                [self emit:[NSString stringWithFormat:
-                    @"ANE_HEALTH_PROBE addr=%@ ok=%d elapsed_ms=%u",
-                    Hex64(probeAddr), probeOK ? 1 : 0, probeMs]];
-                if (!probeOK) {
-                    failure = [NSString stringWithFormat:
-                        @"ANE health probe failed: %@",
-                        probeErr.localizedDescription ?: @"unknown"];
-                    break;
-                }
-                if (probeMs > 100) {
-                    [self emit:[NSString stringWithFormat:
-                        @"ANE_DEGRADED probe=%ums >100ms threshold — "
-                         "power off the device completely and retry",
-                         probeMs]];
-                    failure = [NSString stringWithFormat:
-                        @"ANE is degraded (%ums). Power off fully and retry.",
-                        probeMs];
-                    break;
-                }
-                [self emit:[NSString stringWithFormat:
-                    @"ANE_HEALTHY probe=%ums — proceeding", probeMs]];
-            }
 
             // Begin KBULK BEFORE the first kernel read.  This avoids the
             // 22-write64_max overhead of a kread64 call, keeping total ANE
