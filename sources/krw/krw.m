@@ -2989,7 +2989,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                          code:29 error:error];
     }
     const BOOL h12DirectZero = UsesH12NativeReadCarrier(_profile) && value == 0;
-    if (UsesComposedExactWrite(_profile) && !h12DirectZero) {
+    // H18 composed writes use zero64 OOB writes that panic when targeting
+    // heap addresses (0xffffffde/df range).  Fall through to the type-9
+    // exact helper path whose zero64 calls only target scratch (kernel image)
+    // and whose target write goes through the helper's mapped store.
+    const BOOL heapTarget = (address >> 32) != (self.scratchAddress >> 32);
+    if (UsesComposedExactWrite(_profile) && !h12DirectZero && !heapTarget) {
         // Clear the target first so the unsigned-max carrier produces the
         // requested value exactly. UINT64_MAX needs no destructive clear.
         const BOOL transientTargetZero = value != UINT64_MAX;
