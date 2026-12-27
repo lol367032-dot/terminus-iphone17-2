@@ -147,6 +147,7 @@ static NSString *SystemValue(const char *name)
                                             contents:[NSData data]
                                           attributes:nil];
 }
+- (void)appendNow:(NSString *)line
 {
     [self writeRunLog:line];
     self.output.text = [self.output.text stringByAppendingFormat:@"%@\n", line];
@@ -1112,6 +1113,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         taskPointer]];
     return KRWStatusOK;
 }
+- (int)runGlobalProbe
 {
     NSString *raw = [NSProcessInfo.processInfo.environment
         objectForKey:@"KRW_GLOBAL_CANDIDATES"];
