@@ -5041,6 +5041,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             uint64_t paptTable = 0;
             if (!readPointer(target->apertureTablePointer + self.slide,
                              &paptTable, @"physical-aperture table")) break;
+            fprintf(stderr, "APERTURE TABLE: tablePtr=%llx+%llx=%llx paptTable=%llx\n",
+                (unsigned long long)target->apertureTablePointer,
+                (unsigned long long)self.slide,
+                (unsigned long long)(target->apertureTablePointer + self.slide),
+                (unsigned long long)paptTable);
             KRWPAPTRange rangeStorage[16] = {0};
             KRWPAPTRange *rangeCache = rangeStorage;
             __block BOOL rangeCountKnown = NO;
@@ -5078,16 +5083,39 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                     }
                     range->pageCount = (uint32_t)countWord;
                     range->boundsLoaded = YES;
+                    fprintf(stderr, "APERTURE RANGE[%u]: entry=%llx physStart=%llx pageCount=%u\n",
+                        rangeIndex, (unsigned long long)entry,
+                        (unsigned long long)range->physicalStart,
+                        range->pageCount);
                 }
                 uint64_t span = 0, physicalEnd = 0;
-                if (!range->physicalStart ||
-                    (range->physicalStart & pageMask) != 0 ||
-                    range->pageCount == 0 ||
-                    range->pageCount > 0x100000 ||
-                    __builtin_mul_overflow(range->pageCount,
+                if (!range->physicalStart) {
+                    fprintf(stderr, "APERTURE FAIL[%u]: physicalStart is zero\n", rangeIndex);
+                    failure = @"physical-aperture range bounds are invalid";
+                    return -1;
+                }
+                if ((range->physicalStart & pageMask) != 0) {
+                    fprintf(stderr, "APERTURE FAIL[%u]: physicalStart=%llx not aligned (pageMask=%llx)\n",
+                        rangeIndex, (unsigned long long)range->physicalStart, (unsigned long long)pageMask);
+                    failure = @"physical-aperture range bounds are invalid";
+                    return -1;
+                }
+                if (range->pageCount == 0) {
+                    fprintf(stderr, "APERTURE FAIL[%u]: pageCount is zero\n", rangeIndex);
+                    failure = @"physical-aperture range bounds are invalid";
+                    return -1;
+                }
+                if (range->pageCount > 0x100000) {
+                    fprintf(stderr, "APERTURE FAIL[%u]: pageCount=%u exceeds 0x100000\n",
+                        rangeIndex, range->pageCount);
+                    failure = @"physical-aperture range bounds are invalid";
+                    return -1;
+                }
+                if (__builtin_mul_overflow(range->pageCount,
                                            kKernelPageSize, &span) ||
                     __builtin_add_overflow(range->physicalStart, span,
                                            &physicalEnd)) {
+                    fprintf(stderr, "APERTURE FAIL[%u]: overflow in span computation\n", rangeIndex);
                     failure = @"physical-aperture range bounds are invalid";
                     return -1;
                 }
