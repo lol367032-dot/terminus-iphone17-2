@@ -4959,11 +4959,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             if (!readWord(target->pidHashDescriptor + self.slide,
                           &descriptor, @"process hash descriptor")) break;
             unsigned shift = (unsigned)((descriptor >> 48) & 0xff);
-            os_log_info(OS_LOG_DEFAULT,
-                "PIDHASH DIAG: pidHashDescriptor=%llx slide=%llx readAddr=%llx descriptor=%llx shift=%u pid=%d pidHash=%x",
+            [self emit:[NSString stringWithFormat:
+                @"PIDHASH DIAG: pidHashDescriptor=%llx slide=%llx readAddr=%llx descriptor=%llx shift=%u pid=%d pidHash=%x",
                 target->pidHashDescriptor, (uint64_t)self.slide,
                 target->pidHashDescriptor + self.slide,
-                descriptor, shift, getpid(), SocketPIDHash((uint32_t)getpid()));
+                descriptor, shift, getpid(), SocketPIDHash((uint32_t)getpid())]];
             if (shift < 32 || shift > 63) {
                 failure = @"process hash descriptor has an invalid shift";
                 break;
@@ -4972,10 +4972,10 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             uint64_t hashTable =
                 descriptor | UINT64_C(0x00ff000000000000);
             uint64_t index = SocketPIDHash((uint32_t)getpid()) & mask;
-            os_log_info(OS_LOG_DEFAULT,
-                "PIDHASH DIAG: mask=%llx hashTable=%llx index=%llu bucketAddr=%llx",
+            [self emit:[NSString stringWithFormat:
+                @"PIDHASH DIAG: mask=%llx hashTable=%llx index=%llu bucketAddr=%llx",
                 mask, hashTable, (unsigned long long)index,
-                hashTable + index * 8);
+                hashTable + index * 8]];
             if (mask < 7 || mask > UINT32_MAX ||
                 (mask & (mask + 1)) != 0 ||
                 !IsSocketPreflightPointer(hashTable) ||
@@ -4991,24 +4991,24 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             uint64_t rawLink = 0;
             if (!readWord(hashTable + index * 8, &rawLink,
                           @"process hash bucket")) break;
-            os_log_info(OS_LOG_DEFAULT,
-                "PIDHASH DIAG: rawLink=%llx (bucket read OK)", rawLink);
+            [self emit:[NSString stringWithFormat:
+                @"PIDHASH DIAG: rawLink=%llx (bucket read OK)", rawLink]];
             for (unsigned depth = 0; depth < 16 && rawLink; ++depth) {
                 uint64_t link = SocketPreflightPointer(rawLink);
                 uint64_t pidWord = 0;
-                os_log_info(OS_LOG_DEFAULT,
-                    "PIDHASH DIAG: depth=%u rawLink=%llx link=%llx", depth, rawLink, link);
+                [self emit:[NSString stringWithFormat:
+                    @"PIDHASH DIAG: depth=%u rawLink=%llx link=%llx", depth, rawLink, link]];
                 if (!IsSocketPreflightPointer(link) ||
                     (link & 7) != 0 || link < 0xa0 ||
                     !readWord(link - 0x40, &pidWord,
                               @"process hash PID")) {
-                    os_log_info(OS_LOG_DEFAULT,
-                        "PIDHASH DIAG: chain walk broke at depth=%u link=%llx isPtr=%d align=%llu",
-                        depth, link, IsSocketPreflightPointer(link), link & 7);
+                    [self emit:[NSString stringWithFormat:
+                        @"PIDHASH DIAG: chain walk broke at depth=%u link=%llx isPtr=%d align=%llu",
+                        depth, link, IsSocketPreflightPointer(link), link & 7]];
                     break;
                 }
-                os_log_info(OS_LOG_DEFAULT,
-                    "PIDHASH DIAG: depth=%u pidWord=%llx (want pid=%d)", depth, pidWord, getpid());
+                [self emit:[NSString stringWithFormat:
+                    @"PIDHASH DIAG: depth=%u pidWord=%llx (want pid=%d)", depth, pidWord, getpid()]];
                 if ((uint32_t)pidWord == (uint32_t)getpid()) {
                     selfProc = link - 0xa0;
                     break;
