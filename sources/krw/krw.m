@@ -2394,6 +2394,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     BOOL prepared = YES;
     for (NSUInteger i = 0;
          i < sizeof(writes) / sizeof(writes[0]); ++i) {
+        if (i > 0) usleep(200000);
         if (![self write64MaxAtAddress:writes[i].address
                                  value:writes[i].value
                                  error:error]) {
@@ -4118,10 +4119,14 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     _bulkReadValuePollCount = 0;
     _bulkReadSessionStartTicks = mach_absolute_time();
 
+    [self emit:@"KBULK_BEGIN ANE cooldown 2s before first op"];
+    usleep(2000000);
+
     NSError *ackError = nil;
     BOOL freezeAckLast = [self write64MaxAtAddress:ackControl
                                              value:UINT64_MAX
                                              error:&ackError];
+    usleep(200000);
     BOOL freezeAckCurrent = freezeAckLast &&
         [self write64MaxAtAddress:ackControl + 8 value:0x100
                             error:&ackError];
@@ -4225,10 +4230,14 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         Hex64(primaryPointerField), _profile->bulkReadAckFlavor,
         _profile->bulkReadAckCount]];
 
+    [self emit:@"KBULK_BEGIN ANE cooldown 500ms before primary freeze"];
+    usleep(500000);
+
     NSError *freezeError = nil;
     BOOL freezeLast = [self write64MaxAtAddress:control
                                           value:UINT64_MAX
                                           error:&freezeError];
+    usleep(200000);
     BOOL freezeCurrent = freezeLast &&
         [self write64MaxAtAddress:control + 8 value:0x100
                             error:&freezeError];
@@ -4350,6 +4359,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         return YES;
     }
 
+    usleep(200000);
     const uint64_t previous = _bulkReadCurrentData;
     const BOOL monotonic = !forceExact && !_bulkReadPointerUncertain &&
         value > previous;
