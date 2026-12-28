@@ -1324,12 +1324,17 @@ static BOOL KRWDirectLoadClonedModel(
                             (unsigned long)_sequence, w, dcOK,
                             (unsigned long long)dcHandle]);
                         if (w != 0 || !dcOK) {
-                            loaded = NO;
-                            loadError = KRWTransportError(73,
-                                [NSString stringWithFormat:
-                                    @"daemon load failed w=%ld ok=%d ph=0x%llx ext=%@",
-                                    w, dcOK, (unsigned long long)dcHandle,
-                                    sbExt ? @"yes" : @"no"]);
+                            // v66: daemon rejected this model — fall back
+                            // to client.  The READ carrier is refused by
+                            // _ANEDaemonConnection but accepted by
+                            // _ANEClient (proven: session-1 loaded=1).
+                            KRWAppendLoadJournal([NSString stringWithFormat:
+                                @"DAEMON_FALLBACK seq=%lu dcOK=%d -> client",
+                                (unsigned long)_sequence, dcOK]);
+                            loaded = ((BOOL (*)(id, SEL, id, id,
+                                unsigned int, NSError **))objc_msgSend)(
+                                _client, _loadSelector, model, options,
+                                _qos, &loadError);
                         } else {
                             loaded = NO;
                             loadError = [NSError
