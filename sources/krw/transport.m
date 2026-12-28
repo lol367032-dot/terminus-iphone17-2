@@ -1324,10 +1324,7 @@ static BOOL KRWDirectLoadClonedModel(
                             (unsigned long)_sequence, w, dcOK,
                             (unsigned long long)dcHandle]);
                         if (w != 0 || !dcOK) {
-                            // v66: daemon rejected this model — fall back
-                            // to client.  The READ carrier is refused by
-                            // _ANEDaemonConnection but accepted by
-                            // _ANEClient (proven: session-1 loaded=1).
+                            // v66: daemon rejected — fall back to client.
                             KRWAppendLoadJournal([NSString stringWithFormat:
                                 @"DAEMON_FALLBACK seq=%lu dcOK=%d -> client",
                                 (unsigned long)_sequence, dcOK]);
@@ -1335,6 +1332,25 @@ static BOOL KRWDirectLoadClonedModel(
                                 unsigned int, NSError **))objc_msgSend)(
                                 _client, _loadSelector, model, options,
                                 _qos, &loadError);
+                            // v67: if client fails with "no ANE resources"
+                            // (code=6), rotate daemon to free leaked program
+                            // handles, then retry client once.
+                            if (!loaded && loadError.code == 6) {
+                                KRWAppendLoadJournal([NSString stringWithFormat:
+                                    @"ANE_EXHAUST seq=%lu rotating daemon",
+                                    (unsigned long)_sequence]);
+                                [self rotateDaemonConnectionWithError:nil];
+                                usleep(200000);
+                                loadError = nil;
+                                loaded = ((BOOL (*)(id, SEL, id, id,
+                                    unsigned int, NSError **))objc_msgSend)(
+                                    _client, _loadSelector, model, options,
+                                    _qos, &loadError);
+                                KRWAppendLoadJournal([NSString stringWithFormat:
+                                    @"POST_ROTATE_CLIENT seq=%lu loaded=%d err=%@",
+                                    (unsigned long)_sequence, loaded,
+                                    loadError.localizedDescription ?: @"none"]);
+                            }
                         } else {
                             loaded = NO;
                             loadError = [NSError
