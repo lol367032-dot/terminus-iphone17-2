@@ -4335,7 +4335,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     // the ACK pair) runs between the primary freeze and first retarget.
     // Without this priming step, session 2 retargets return stale cpu data.
     {
-        uint64_t primeAddr = _profile->reversibleScratchBase + self.slide;
+        uint64_t primeAddr = self.scratchAddress;
         uint64_t primeVal = 0;
         NSError *primeErr = nil;
         BOOL primed = [self read64AtAddress:primeAddr
