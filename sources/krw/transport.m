@@ -1315,13 +1315,28 @@ static BOOL KRWDirectLoadClonedModel(
                         long w = dispatch_semaphore_wait(sem,
                             dispatch_time(DISPATCH_TIME_NOW,
                                           30LL * NSEC_PER_SEC));
-                        loaded = (w == 0 && dcOK);
-                        if (!loaded) {
+                        if (w != 0 || !dcOK) {
+                            loaded = NO;
                             loadError = KRWTransportError(73,
                                 [NSString stringWithFormat:
                                     @"daemon load failed w=%ld ok=%d ph=0x%llx ext=%@",
                                     w, dcOK, (unsigned long long)dcHandle,
                                     sbExt ? @"yes" : @"no"]);
+                        } else if (dcHandle == 0) {
+                            loaded = NO;
+                            loadError = [NSError
+                                errorWithDomain:@"com.apple.appleneuralengine"
+                                code:53
+                                userInfo:@{
+                                    @"_ANEErrorUnderlyingStatus": @1,
+                                    @"_ANEErrorLoadStage": @4,
+                                    NSLocalizedDescriptionKey:
+                                        @"Program load failed \u2014 no memory "
+                                        @"(transient; retry under lower memory "
+                                        @"pressure) (underlying=0x1)"
+                                }];
+                        } else {
+                            loaded = YES;
                         }
                     } else {
                         loaded = ((BOOL (*)(id, SEL, id, id, unsigned int,
