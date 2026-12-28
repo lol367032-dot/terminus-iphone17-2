@@ -2593,6 +2593,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                   loadResult:(KRWModelLoadResult * _Nullable * _Nullable)loadResult
                        error:(NSError **)error {
     if (loadResult) *loadResult = nil;
+    if (!_suppressLogging) {
+        [self emit:[NSString stringWithFormat:
+            @"write64_max ENTER target=%@ value=%@",
+            Hex64(address), Hex64(value)]];
+    }
     if (![self validateMaxWriteAddress:address error:error]) return NO;
     if (_profile->writeLowPlane == 0 || _profile->writeHighPlane == 0) {
         return [self fail:@"write carrier is not pinned for this build"
@@ -2621,6 +2626,9 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                                   code:26 error:error];
             }
         }
+    }
+    if (!_suppressLogging) {
+        [self emit:@"write64_max VALIDATED -> model patch"];
     }
     NSMutableData *model = _writeModelScratch;
     if (model == nil) {
@@ -4340,7 +4348,10 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                 code:84 error:error];
         }
     }
+    [self emit:@"PROBE_FREEZE_PAUSE 500ms"];
     usleep(500000);
+    [self emit:[NSString stringWithFormat:
+        @"PROBE_FREEZE_RESUME freezeLast=%d", freezeLast]];
     BOOL freezeCurrent = freezeLast &&
         [self write64MaxAtAddress:control + 8 value:0x100
                             error:&freezeError];
