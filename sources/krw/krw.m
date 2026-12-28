@@ -24,6 +24,9 @@
 
 static NSString *const KRWErrorDomain = @"com.0xjohnny.krw";
 
+// v96: test flag — bypass daemon redirect in zero64AtAddress to use real zero carrier
+BOOL gForceNativeZero = NO;
+
 static const uint64_t kScratchChildAOffset = 0x800ULL;
 static const uint64_t kScratchChildBOffset = 0xa00ULL;
 static const uint64_t kScratchAuxOffset = 0xc00ULL;
@@ -2478,7 +2481,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
              loadResult:(KRWModelLoadResult * _Nullable * _Nullable)loadResult
                   error:(NSError **)error {
     if (loadResult) *loadResult = nil;
-    if (_transport.useDaemonConnection) {
+    if (_transport.useDaemonConnection && !gForceNativeZero) {
         return [self write64MaxAtAddress:address value:0
                               loadResult:loadResult error:error];
     }

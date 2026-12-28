@@ -89,6 +89,8 @@ FOUNDATION_EXPORT int krw_kmax64(uint64_t kaddr, uint64_t value);
 /// socket; other profiles use the ANE zero carrier. Callers must account for
 /// every field in those eight bytes.
 FOUNDATION_EXPORT int krw_kzero64(uint64_t kaddr);
+/// v96: set to YES to bypass daemon redirect and use the real zero carrier
+extern BOOL gForceNativeZero;
 /// Exact aligned-qword store. On the 24B156 socket targets this uses the
 /// socket and checks the target after writing. On transient-zero profiles it composes
 /// zero+unsigned-max; callers must keep the target owner quiescent until
