@@ -4119,10 +4119,13 @@ static void KSLideLogToContext(void *opaque, const char *message) {
          (underlying.unsignedIntValue == 1 ||
           underlying.unsignedIntValue == 0x13) &&
          (!stage || stage.unsignedIntValue == 4));
+    BOOL daemonReject = _transport.useDaemonConnection &&
+        [result.loadError.domain isEqualToString:
+            @"com.0xjohnny.krw.transport"] && result.loadError.code == 73;
     BOOL expectedPostStoreReject = relayTouched && !result.exceptionRaised &&
         !result.loaded && result.programHandle == 0 && result.loadError &&
-        [result.loadError.domain isEqualToString:
-            @"com.apple.appleneuralengine"] && knownReject;
+        (([result.loadError.domain isEqualToString:
+            @"com.apple.appleneuralengine"] && knownReject) || daemonReject);
     if (!completedLoad && !expectedPostStoreReject) {
         return [self fail:[NSString stringWithFormat:
             @"kread64 rejected: loaded=%d handle=%llu low=0x%08x high=0x%08x metadata=%u/%u error=%@",
