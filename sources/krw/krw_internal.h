@@ -81,6 +81,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)closeStableSocketCarrierWithError:(NSError **)error;
 - (BOOL)endBulkReadSessionWithError:(NSError **)error;
 - (BOOL)isBulkReadSessionActive;
+- (void)setBulkReadDeferParking:(BOOL)defer;
+- (void)parkBulkReadPointerIfNeeded;
 - (BOOL)cleanWriteAtAddress:(uint64_t)address
                       input:(const void *)input
                        size:(size_t)size

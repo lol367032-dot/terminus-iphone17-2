@@ -73,6 +73,10 @@ FOUNDATION_EXPORT int krw_kreadbuf(uint64_t kaddr,
 /// Unavailable on the 24B156 socket targets after carrier setup.
 FOUNDATION_EXPORT int krw_kread_bulk_session_begin(void);
 FOUNDATION_EXPORT int krw_kread_bulk_session_end(void);
+/// v87: defer parking — saves one F2-B per read inside a batch.
+/// Call krw_defer_parking(1) before a batch, krw_defer_parking(0) after.
+FOUNDATION_EXPORT void krw_defer_parking(int defer);
+FOUNDATION_EXPORT void krw_park(void);
 /// Exact aligned-qword store observed through an open bulk session.
 /// Unavailable on the 24B156 socket targets after carrier setup.
 FOUNDATION_EXPORT int krw_kwrite64_observed(uint64_t kaddr, uint64_t value);

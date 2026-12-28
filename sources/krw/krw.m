@@ -876,6 +876,7 @@ static BOOL RelayBytesEqual(NSData *left, NSData *right,
     uint64_t _bulkReadSessionStartTicks;
     BOOL _bulkReadBufferedLogging;
     BOOL _bulkReadRotatedOnce;
+    BOOL _bulkReadDeferParking;
     // Keep setup records in order and sync them at bounded checkpoints.
     // This covers the exact-write scratch and the later socket bootstrap.
     BOOL _bootstrapBufferedLogging;
@@ -4662,7 +4663,9 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     // every read batch.  While parked on a retarget address, any concurrent
     // host_statistics64 caller copies from that heap location — if it is
     // unmapped the kernel thread hangs and the watchdog resets the device.
-    if (_bulkReadCurrentData != _bulkReadOriginalData) {
+    // v87: skip park when deferred — caller parks once after a batch of reads.
+    if (!_bulkReadDeferParking &&
+        _bulkReadCurrentData != _bulkReadOriginalData) {
         NSError *parkError = nil;
         BOOL parked = [self setBulkReadDataPointer:_bulkReadOriginalData
                                         forceExact:NO
@@ -4676,6 +4679,27 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         }
     }
     return YES;
+}
+
+// v87: explicit park — call after a deferred-parking batch.
+- (void)parkBulkReadPointerIfNeeded {
+    if (_bulkReadSessionActive &&
+        _bulkReadCurrentData != _bulkReadOriginalData) {
+        NSError *parkError = nil;
+        BOOL parked = [self setBulkReadDataPointer:_bulkReadOriginalData
+                                        forceExact:NO
+                                             phase:@"park"
+                                             error:&parkError];
+        if (!parked) {
+            [self emit:[NSString stringWithFormat:
+                @"KBULK DEFERRED_PARK_FAIL err=%@",
+                parkError.localizedDescription ?: @"unknown"]];
+        }
+    }
+}
+
+- (void)setBulkReadDeferParking:(BOOL)defer {
+    _bulkReadDeferParking = defer;
 }
 
 - (BOOL)waitForBulkReadValue:(uint64_t)value

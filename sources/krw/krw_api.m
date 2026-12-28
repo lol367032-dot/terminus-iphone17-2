@@ -357,6 +357,30 @@ int krw_kreadbuf(uint64_t address, void *output, size_t size) {
     }
 }
 
+// v87: defer parking across a batch of reads — saves one F2-B per read.
+void krw_defer_parking(int defer) {
+    NSRecursiveLock *lock = GlobalLock();
+    [lock lock];
+    @try {
+        [gContext setBulkReadDeferParking:defer ? YES : NO];
+        if (!defer) {
+            [gContext parkBulkReadPointerIfNeeded];
+        }
+    } @finally {
+        [lock unlock];
+    }
+}
+
+void krw_park(void) {
+    NSRecursiveLock *lock = GlobalLock();
+    [lock lock];
+    @try {
+        [gContext parkBulkReadPointerIfNeeded];
+    } @finally {
+        [lock unlock];
+    }
+}
+
 int krw_kread_bulk_session_begin(void) {
     uint64_t start = mach_absolute_time();
     NSRecursiveLock *lock = GlobalLock();
