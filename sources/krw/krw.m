@@ -2759,13 +2759,13 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         result.exceptionRaised,
         result.loaded,
         landed,
-        result.loadError ? KRWErrorChain(result.loadError) : @"none",
+        result.errorChain ?: @"none",
         ElapsedMilliseconds(opStart)]];
     if (!landed) {
         return [self fail:[NSString stringWithFormat:
             @"F2-B write did not land: loaded=%d handle=%llu error=%@",
             result.loaded, (unsigned long long)result.programHandle,
-            result.loadError ? KRWErrorChain(result.loadError) : @"none"]
+            result.errorChain ?: @"none"]
                          code:61 error:error];
     }
     return YES;
