@@ -483,6 +483,7 @@ static BOOL KRWDirectLoadClonedModel(
     BOOL _stopReadRetriesAfterObservedStore;
     BOOL _started;
     Class _daemonConnClass;
+    Class _sandboxHelperClass;
     id _daemonConn;
     SEL _daemonLoadSel;
     NSUInteger _daemonRotationCount;
@@ -647,6 +648,7 @@ static BOOL KRWDirectLoadClonedModel(
         _unloadFailureCount = 0;
         _lastUnloadFailure = nil;
         _daemonConnClass = NSClassFromString(@"_ANEDaemonConnection");
+        _sandboxHelperClass = NSClassFromString(@"_ANESandboxingHelper");
         if (_daemonConnClass) {
             SEL connSel = NSSelectorFromString(@"daemonConnection");
             if ([(id)_daemonConnClass respondsToSelector:connSel]) {
@@ -1263,6 +1265,40 @@ static BOOL KRWDirectLoadClonedModel(
                     (unsigned long)KRWLoadRetryLimit, tag, filename]);
                 @try {
                     if (_useDaemonConn && _daemonConn && _daemonLoadSel) {
+                        id sbExt = nil;
+                        if (_sandboxHelperClass) {
+                            SEL sExtModel = NSSelectorFromString(
+                                @"issueSandboxExtensionForModel:error:");
+                            if ([(id)_sandboxHelperClass
+                                    respondsToSelector:sExtModel]) {
+                                NSError *sbErr = nil;
+                                @try {
+                                    sbExt = ((id (*)(id, SEL, id,
+                                        NSError **))objc_msgSend)(
+                                        (id)_sandboxHelperClass,
+                                        sExtModel, model, &sbErr);
+                                } @catch (NSException *e) { sbExt = nil; }
+                            }
+                            if (![sbExt isKindOfClass:[NSString class]]) {
+                                SEL sExtPath = NSSelectorFromString(
+                                    @"issueSandboxExtensionForPath:error:");
+                                if ([(id)_sandboxHelperClass
+                                        respondsToSelector:sExtPath]) {
+                                    NSError *sbErr = nil;
+                                    @try {
+                                        sbExt = ((id (*)(id, SEL, id,
+                                            NSError **))objc_msgSend)(
+                                            (id)_sandboxHelperClass,
+                                            sExtPath,
+                                            url.path, &sbErr);
+                                    } @catch (NSException *e) {
+                                        sbExt = nil;
+                                    }
+                                }
+                            }
+                            if (![sbExt isKindOfClass:[NSString class]])
+                                sbExt = nil;
+                        }
                         __block BOOL dcOK = NO;
                         __block uint64_t dcHandle = 0;
                         dispatch_semaphore_t sem = dispatch_semaphore_create(0);
@@ -1274,7 +1310,7 @@ static BOOL KRWDirectLoadClonedModel(
                         ((void (*)(id, SEL, id, id, id, uint32_t, id))
                             objc_msgSend)(
                             _daemonConn, _daemonLoadSel,
-                            model, (id)nil, options, (uint32_t)_qos,
+                            model, sbExt, options, (uint32_t)_qos,
                             reply);
                         long w = dispatch_semaphore_wait(sem,
                             dispatch_time(DISPATCH_TIME_NOW,
@@ -1283,8 +1319,9 @@ static BOOL KRWDirectLoadClonedModel(
                         if (!loaded) {
                             loadError = KRWTransportError(73,
                                 [NSString stringWithFormat:
-                                    @"daemon load failed w=%ld ok=%d ph=0x%llx",
-                                    w, dcOK, (unsigned long long)dcHandle]);
+                                    @"daemon load failed w=%ld ok=%d ph=0x%llx ext=%@",
+                                    w, dcOK, (unsigned long long)dcHandle,
+                                    sbExt ? @"yes" : @"no"]);
                         }
                     } else {
                         loaded = ((BOOL (*)(id, SEL, id, id, unsigned int,
