@@ -4658,6 +4658,23 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         cursor += amount;
         remaining -= amount;
     }
+    // v84: Park the data pointer back on the original (safe) address after
+    // every read batch.  While parked on a retarget address, any concurrent
+    // host_statistics64 caller copies from that heap location — if it is
+    // unmapped the kernel thread hangs and the watchdog resets the device.
+    if (_bulkReadCurrentData != _bulkReadOriginalData) {
+        NSError *parkError = nil;
+        BOOL parked = [self setBulkReadDataPointer:_bulkReadOriginalData
+                                        forceExact:NO
+                                             phase:@"park"
+                                             error:&parkError];
+        if (!parked) {
+            [self emit:[NSString stringWithFormat:
+                @"KBULK PARK_FAIL after_window=%lu err=%@",
+                (unsigned long)_bulkReadWindowCount,
+                parkError.localizedDescription ?: @"unknown"]];
+        }
+    }
     return YES;
 }
 
