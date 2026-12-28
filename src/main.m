@@ -1473,9 +1473,10 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         (unsigned long long)info.kernelSlide,
         (unsigned long long)info.capabilities);
 
-    // v72: open a fresh KBULK session for the integral probe.
-    // krw_init's session is closed by PROBE_COMPLETE; the probe must
-    // open its own.  Reads cost 0 ANE ops; retargets cost 1 F2-B write.
+    // v72→v88: session 1 is now kept open at PROBE_COMPLETE.
+    // beginBulkReadSession reuses it (resets counters, skips freeze).
+    // This eliminates the 2nd session freeze dance — the most frequent
+    // cause of death across v84–v87.
     int bulkBegin = krw_kread_bulk_session_begin();
     [self append:[NSString stringWithFormat:
         @"INTEGRAL KBULK session begin=%d", bulkBegin]];

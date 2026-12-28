@@ -4192,8 +4192,15 @@ static void KSLideLogToContext(void *opaque, const char *message) {
 
 - (BOOL)beginBulkReadSessionWithError:(NSError **)error {
     if (_bulkReadSessionActive) {
-        return [self fail:@"a bulk kernel read session is already open"
-                         code:84 error:error];
+        // v88: reuse session 1 — skip the entire freeze dance.
+        // Session 1 passes freeze 100% of the time; session 2's freeze
+        // is the most frequent point of death.  Reset counters only.
+        _bulkReadWindowCount = 0;
+        _bulkReadPointerPollCount = 0;
+        _bulkReadValuePollCount = 0;
+        _bulkReadSessionStartTicks = mach_absolute_time();
+        [self emit:@"KBULK REUSE session (v88: skip 2nd freeze dance)"];
+        return YES;
     }
     if (!self.ready ||
         !(self.capabilities & KRWCapabilityArbitraryMappedRead) ||
@@ -5245,13 +5252,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             [self emit:@"HASH_WALK SKIP (v86: A1 re-does via KBULK)"];
 
             // ===== PROBE COMPLETE =====
-            [self emit:@"PROBE_COMPLETE (v86: hash walk + pmap walk deferred to SESSION 2)"];
-            if (bulkActive) {
-                NSError *endErr = nil;
-                [self endBulkReadSessionWithError:&endErr];
-                bulkActive = NO;
-            }
-            failure = @"PROBE_COMPLETE: hash walk passed, pmap walk deferred";
+            // v88: keep KBULK session open — the integral probe reuses it
+            // instead of opening a 2nd session (whose freeze dance is the
+            // most frequent point of death).
+            [self emit:@"PROBE_COMPLETE (v88: KBULK session kept open for reuse)"];
+            // bulkActive stays YES — session stays open through krw_init return.
+            failure = @"PROBE_COMPLETE: session kept open for integral probe";
             break;
 
 #if 0 // Socket carrier — deferred until aperture is proven writable
