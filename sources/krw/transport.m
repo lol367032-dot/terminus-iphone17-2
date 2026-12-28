@@ -1315,6 +1315,10 @@ static BOOL KRWDirectLoadClonedModel(
                         long w = dispatch_semaphore_wait(sem,
                             dispatch_time(DISPATCH_TIME_NOW,
                                           30LL * NSEC_PER_SEC));
+                        KRWAppendLoadJournal([NSString stringWithFormat:
+                            @"DAEMON_REPLY seq=%lu w=%ld dcOK=%d dcHandle=0x%llx",
+                            (unsigned long)_sequence, w, dcOK,
+                            (unsigned long long)dcHandle]);
                         if (w != 0 || !dcOK) {
                             loaded = NO;
                             loadError = KRWTransportError(73,
@@ -1322,7 +1326,7 @@ static BOOL KRWDirectLoadClonedModel(
                                     @"daemon load failed w=%ld ok=%d ph=0x%llx ext=%@",
                                     w, dcOK, (unsigned long long)dcHandle,
                                     sbExt ? @"yes" : @"no"]);
-                        } else if (dcHandle == 0) {
+                        } else {
                             loaded = NO;
                             loadError = [NSError
                                 errorWithDomain:@"com.apple.appleneuralengine"
@@ -1335,8 +1339,6 @@ static BOOL KRWDirectLoadClonedModel(
                                         @"(transient; retry under lower memory "
                                         @"pressure) (underlying=0x1)"
                                 }];
-                        } else {
-                            loaded = YES;
                         }
                     } else {
                         loaded = ((BOOL (*)(id, SEL, id, id, unsigned int,
