@@ -1504,11 +1504,12 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
     [self append:[NSString stringWithFormat:
         @"INTEGRAL magic=0x%08x allproc_valid=%d",
         (uint32_t)(kernelMagic & 0xffffffffULL),
-        (allprocVal > 0xfffffff000000000ULL && allprocVal < 0xfffffffffffffffeULL) ? 1 : 0]];
+        // v74: kernel heap pointers are 0xffffffdd../0xffffffde.., not just 0xfffffff0..
+        (allprocVal > 0xffffffc000000000ULL && allprocVal < 0xfffffffffffffffeULL) ? 1 : 0]];
 
     // Accept EITHER: magic matches OR allproc looks like a valid pointer.
     BOOL magicOk = (kernelMagic & 0xffffffffULL) == 0xfeedfacfULL;
-    BOOL allprocOk = allprocVal > 0xfffffff000000000ULL &&
+    BOOL allprocOk = allprocVal > 0xffffffc000000000ULL &&
                      allprocVal < 0xfffffffffffffffeULL;
     if (!magicOk && !allprocOk) {
         [self append:@"INTEGRAL FATAL neither kernel magic nor allproc valid"];

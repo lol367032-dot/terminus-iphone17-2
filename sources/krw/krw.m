@@ -2740,12 +2740,37 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         return [self fail:@"F2-B write transport failure" code:61 error:error];
     }
 
+    // v74: F2-B must verify the write landed, not just that result≠nil.
+    // F2-B corrupts saved registers during the driver's return path.
+    // The store happens ONLY when the model reaches the rejection path
+    // (loaded=0 with a non-transient error).  If ANE refuses outright
+    // (code 54/6 "no ANE resources"), the model never reaches hardware
+    // and registers are never corrupted → silent no-op.
+    // We CANNOT use expectedFailResult's strict code-53/59 check here
+    // because F2-B's rejection code differs from write64_max's.
+    // Instead: landed = rejected (loaded=0) AND not a resource error.
+    BOOL aneExhausted = result.loadError &&
+        [result.loadError.domain isEqualToString:@"com.apple.appleneuralengine"] &&
+        (result.loadError.code == 54 || result.loadError.code == 6);
+    BOOL landed = !result.exceptionRaised && !result.loaded &&
+        result.programHandle == 0 && result.loadError && !aneExhausted;
+
     [self emit:[NSString stringWithFormat:
-        @"F2-B write issued target=%@ value=%@ handle=%llu exc=%d elapsed_ms=%llu",
+        @"F2-B write issued target=%@ value=%@ handle=%llu exc=%d loaded=%d landed=%d error=%@ elapsed_ms=%llu",
         Hex64(address), Hex64(value),
         (unsigned long long)result.programHandle,
         result.exceptionRaised,
+        result.loaded,
+        landed,
+        result.loadError ? KRWErrorChain(result.loadError) : @"none",
         ElapsedMilliseconds(opStart)]];
+    if (!landed) {
+        return [self fail:[NSString stringWithFormat:
+            @"F2-B write did not land: loaded=%d handle=%llu error=%@",
+            result.loaded, (unsigned long long)result.programHandle,
+            result.loadError ? KRWErrorChain(result.loadError) : @"none"]
+                         code:61 error:error];
+    }
     return YES;
 }
 
