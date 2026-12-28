@@ -1550,8 +1550,6 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         return KRWStatusANEExhausted;
     }
 
-    // A3: Dump ucred 0x60 bytes
-    uint8_t myUcredWindow[0x60];
     // v85: A3 ucred dump SKIPPED — costs 6 windows + 1 park = 7 F2-B ops.
     // The uid/euid values are already in A2's chain; B3 does not need this.
     uint8_t myUcredWindow[0x60];
