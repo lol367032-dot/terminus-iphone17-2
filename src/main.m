@@ -1549,9 +1549,11 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
     [self append:[NSString stringWithFormat:
         @"A2 proc=%#llx proc_ro=%#llx ucred=%#llx", p, myProcRo, myUcred]];
 
-    // v74: bail early if our own proc chain is broken (ANE exhausted)
-    if (!resolved || ![self chainLooksLikeKernelPointer:myUcred]) {
-        [self append:@"A2 BAIL our proc chain incomplete — ANE budget likely exhausted"];
+    // v75: bail only when ucred is missing — that's what escalation needs.
+    // chainResolveFull may return NO for unrelated reasons (e.g. thread
+    // at T+0x50 reads comm bytes instead of a pointer — v74 log proof).
+    if (![self chainLooksLikeKernelPointer:myUcred]) {
+        [self append:@"A2 BAIL ucred not resolved — ANE budget likely exhausted"];
         krw_kread_bulk_session_end();
         return KRWStatusANEExhausted;
     }
