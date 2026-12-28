@@ -4329,6 +4329,24 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                 cleanupError.localizedDescription] : @""]
                          code:84 error:error];
     }
+
+    // v64: Prime KBULK by running a kread64 on the scratch address.
+    // Session 1 works because kread64 (HOST_VM_INFO64 freeze/unfreeze of
+    // the ACK pair) runs between the primary freeze and first retarget.
+    // Without this priming step, session 2 retargets return stale cpu data.
+    {
+        uint64_t primeAddr = _profile->reversibleScratchBase + self.slide;
+        uint64_t primeVal = 0;
+        NSError *primeErr = nil;
+        BOOL primed = [self read64AtAddress:primeAddr
+                                       value:&primeVal
+                                       error:&primeErr];
+        [self emit:[NSString stringWithFormat:
+            @"KBULK PRIME kread64 addr=%@ val=%@ ok=%d",
+            Hex64(primeAddr), Hex64(primeVal), primed ? 1 : 0]];
+    }
+
+    // v64: Verify freeze with stability check — two reads must match.
     NSData *frozen = HostStatisticsCacheCopy(
         _profile->bulkReadFlavor, _profile->bulkReadCount, 1,
         &hostReturn, &hostCount);
@@ -4341,6 +4359,22 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             cleanupError ? [NSString stringWithFormat:@" (%@)",
                 cleanupError.localizedDescription] : @""]
                          code:84 error:error];
+    }
+    {
+        kern_return_t hr2 = KERN_FAILURE;
+        mach_msg_type_number_t hc2 = 0;
+        NSData *frozen2 = HostStatisticsCacheCopy(
+            _profile->bulkReadFlavor, _profile->bulkReadCount, 1,
+            &hr2, &hc2);
+        BOOL stable = frozen2 && [frozen isEqualToData:frozen2];
+        uint32_t w0 = 0, w0b = 0;
+        if (frozen.length >= 4)
+            [frozen getBytes:&w0 range:NSMakeRange(0, 4)];
+        if (frozen2.length >= 4)
+            [frozen2 getBytes:&w0b range:NSMakeRange(0, 4)];
+        [self emit:[NSString stringWithFormat:
+            @"KBULK FREEZE_VERIFY w0=%08x w0'=%08x stable=%d",
+            w0, w0b, stable ? 1 : 0]];
     }
 
     [self emit:[NSString stringWithFormat:

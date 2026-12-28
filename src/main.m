@@ -1491,16 +1491,20 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         return status;
     }
 
-    // v63 DIAGNOSTIC: raw host_statistics before any retarget — see
-    // whether the freeze is holding or the kernel is overwriting it.
+    // v64 DIAGNOSTIC: raw host_statistics before any retarget — verify
+    // the kread64 prime made the freeze stable.
     {
         uint32_t diag[4] = {0};
         mach_msg_type_number_t dc = 4;
         kern_return_t dkr = host_statistics64(mach_host_self(), 3,
             (host_info64_t)diag, &dc);
+        uint32_t diag2[4] = {0};
+        mach_msg_type_number_t dc2 = 4;
+        host_statistics64(mach_host_self(), 3, (host_info64_t)diag2, &dc2);
+        BOOL stable = (diag[0] == diag2[0] && diag[1] == diag2[1]);
         [self append:[NSString stringWithFormat:
-            @"DIAG PRE-RETARGET kr=%d count=%u w0=%08x w1=%08x w2=%08x w3=%08x",
-            dkr, dc, diag[0], diag[1], diag[2], diag[3]]];
+            @"DIAG PRE-RETARGET kr=%d w0=%08x w1=%08x w2=%08x w3=%08x stable=%d",
+            dkr, diag[0], diag[1], diag[2], diag[3], stable ? 1 : 0]];
     }
 
     // v63: Try allproc (DATA segment, readable) instead of kernelBase
