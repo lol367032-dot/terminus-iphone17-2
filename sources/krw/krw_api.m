@@ -512,8 +512,12 @@ int krw_kwrite64_f2b(uint64_t address, uint64_t value) {
     NSRecursiveLock *lock = GlobalLock();
     [lock lock];
     @try {
-        if (!gContext.ready) {
-            return SetError(KRWStatusNotReady, @"kwrite64_f2b before krw_init");
+        int vStatus = ValidateBuffer(address, &value, sizeof(value),
+                                     @"kwrite64_f2b");
+        if (vStatus != KRWStatusOK) return vStatus;
+        if ((address & 7) != 0) {
+            return SetError(KRWStatusInvalidArgument,
+                @"kwrite64_f2b requires an aligned qword");
         }
         if (![gContext isF2BAvailable]) {
             return SetError(KRWStatusPrimitiveFailed,
