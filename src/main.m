@@ -1647,7 +1647,10 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             @"A7 %s exists=%d exec=%d", fsChecks[i], exists, execable]];
     }
 
-    // A7b: Dropbear in app bundle
+    [self append:@"=== PHASE A COMPLETE ==="];
+    } // end of !fastHeapTest (A5-A7)
+
+    // A7b: Dropbear in app bundle (always run — no ANE cost)
     NSString *dropbearBundle = [[NSBundle mainBundle] pathForResource:@"dropbear"
                                                               ofType:nil];
     NSString *dropbearAux = [[NSBundle mainBundle] pathForAuxiliaryExecutable:@"dropbear"];
@@ -1657,9 +1660,6 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
     [self append:[NSString stringWithFormat:
         @"A7b dropbear_bundle=%@ dropbear_aux=%@",
         dropbearBundle ?: @"nil", dropbearAux ?: @"nil"]];
-
-    [self append:@"=== PHASE A COMPLETE ==="];
-    } // end of !fastHeapTest (A5-A7)
 
     // ============================================================
     // PHASE B — safe writes (scratch test + uid escalation)
