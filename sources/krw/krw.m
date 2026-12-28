@@ -4426,6 +4426,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         issued = [self write64MaxAtAddress:_bulkReadControl + 0x18
                                      value:value loadResult:&maxResult
                                      error:error];
+    } else if (_transport.useDaemonConnection) {
+        route = @"daemon-direct-max";
+        issued = [self write64MaxAtAddress:_bulkReadControl + 0x18
+                                     value:value loadResult:&maxResult
+                                     error:error];
     } else if (UsesComposedExactWrite(_profile)) {
         route = ComposedExactWriteRoute(_profile);
         // The acknowledgement cache treats the pointer field as data, so it
@@ -5162,7 +5167,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                 (mask & (mask + 1)) != 0 ||
                 !IsSocketPreflightPointer(hashTable) ||
                 (hashTable & 7) != 0 ||
-                index + 5 > mask) {
+                index > mask) {
                 failure = @"process hash bucket is outside its guarded table";
                 break;
             }
