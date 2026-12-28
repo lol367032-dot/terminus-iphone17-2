@@ -38,4 +38,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 @end
 
+BOOL KRWIsTransientResourceError(NSError *_Nullable error);
+
 NS_ASSUME_NONNULL_END

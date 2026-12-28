@@ -2742,18 +2742,15 @@ static void KSLideLogToContext(void *opaque, const char *message) {
 
     // v74: F2-B must verify the write landed, not just that result≠nil.
     // F2-B corrupts saved registers during the driver's return path.
-    // The store happens ONLY when the model reaches the rejection path
-    // (loaded=0 with a non-transient error).  If ANE refuses outright
-    // (code 54/6 "no ANE resources"), the model never reaches hardware
-    // and registers are never corrupted → silent no-op.
-    // We CANNOT use expectedFailResult's strict code-53/59 check here
-    // because F2-B's rejection code differs from write64_max's.
-    // Instead: landed = rejected (loaded=0) AND not a resource error.
-    BOOL aneExhausted = result.loadError &&
-        [result.loadError.domain isEqualToString:@"com.apple.appleneuralengine"] &&
-        (result.loadError.code == 54 || result.loadError.code == 6);
-    BOOL landed = !result.exceptionRaised && !result.loaded &&
-        result.programHandle == 0 && result.loadError && !aneExhausted;
+    // Two success modes:
+    //   loaded=1 (v53 proof: RETURN tag=f2b loaded=1, readback MATCH)
+    //     → model parsed to completion, store happened during load.
+    //   loaded=0 with non-transient error (post-store-reject)
+    //     → model reached hardware, registers corrupted, then rejected.
+    // Failure: code 54/6 "no ANE resources" → model never submitted
+    // to hardware, registers never corrupted → silent no-op.
+    BOOL aneExhausted = KRWIsTransientResourceError(result.loadError);
+    BOOL landed = !result.exceptionRaised && !aneExhausted;
 
     [self emit:[NSString stringWithFormat:
         @"F2-B write issued target=%@ value=%@ handle=%llu exc=%d loaded=%d landed=%d error=%@ elapsed_ms=%llu",
@@ -4355,21 +4352,9 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                          code:84 error:error];
     }
 
-    // v64: Prime KBULK by running a kread64 on the scratch address.
-    // Session 1 works because kread64 (HOST_VM_INFO64 freeze/unfreeze of
-    // the ACK pair) runs between the primary freeze and first retarget.
-    // Without this priming step, session 2 retargets return stale cpu data.
-    {
-        uint64_t primeAddr = self.scratchAddress;
-        uint64_t primeVal = 0;
-        NSError *primeErr = nil;
-        BOOL primed = [self read64AtAddress:primeAddr
-                                       value:&primeVal
-                                       error:&primeErr];
-        [self emit:[NSString stringWithFormat:
-            @"KBULK PRIME kread64 addr=%@ val=%@ ok=%d",
-            Hex64(primeAddr), Hex64(primeVal), primed ? 1 : 0]];
-    }
+    // v74: KBULK PRIME removed — it cost ~25 ANE loads (full READ_SETUP)
+    // per session for a theory (session-2 stale data) that proved false.
+    // The prime touched the relay control, not the bulk cache control.
 
     // v64: Verify freeze with stability check — two reads must match.
     NSData *frozen = HostStatisticsCacheCopy(

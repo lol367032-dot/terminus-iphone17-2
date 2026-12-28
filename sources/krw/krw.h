@@ -12,6 +12,7 @@ typedef NS_ENUM(NSInteger, KRWStatus) {
     KRWStatusOutOfRange = -3,
     KRWStatusPrimitiveFailed = -4,
     KRWStatusVerificationFailed = -5,
+    KRWStatusANEExhausted = -6,
 };
 
 typedef NS_OPTIONS(uint64_t, KRWCapabilities) {
