@@ -4253,6 +4253,21 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     _bulkReadValuePollCount = 0;
     _bulkReadSessionStartTicks = mach_absolute_time();
 
+    // v62: Rotate the daemon connection before each bulk session.
+    // Session 1 works because it starts with a fresh connection (the
+    // init rotation).  Session 2 reuses the same connection after 30+
+    // loads — the daemon's internal per-connection state appears to
+    // degrade write reliability even though the load budget is not
+    // exhausted.  Rotation costs 0 ANE ops, just 50ms.
+    if (_transport.useDaemonConnection) {
+        NSError *rotErr = nil;
+        BOOL rotated = [_transport rotateDaemonConnectionWithError:&rotErr];
+        [self emit:[NSString stringWithFormat:
+            @"KBULK_PRE_ROTATE ok=%d err=%@",
+            rotated ? 1 : 0,
+            rotErr.localizedDescription ?: @"none"]];
+    }
+
     [self emit:@"KBULK_BEGIN ANE cooldown 3s before first op"];
     usleep(3000000);
 
@@ -4265,12 +4280,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     // 2 write64_max, deferring the H18 redirect to the first
     // non-monotonic KBULK retarget (net saving: 3 write64_max).
 
-    // v61: Unfreeze the control pair before re-freezing.  A prior partial
-    // teardown (ack_ready=0) restores the data pointer but leaves the
-    // control at UINT64_MAX.  Writing UINT64_MAX to an already-frozen
-    // control is a no-op at the kernel level — no cache transition fires,
-    // so host_statistics keeps returning stale values from the old pointer.
-    // Zeroing first guarantees a fresh 0 → UINT64_MAX transition.
+    // v61: Unfreeze the control pair before re-freezing.
     {
         NSError *ufErr = nil;
         [self write64MaxAtAddress:control value:0 error:&ufErr];
