@@ -1481,11 +1481,12 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         (unsigned long long)info.kernelSlide,
         (unsigned long long)info.capabilities);
 
-    // v68: use the KBULK session that krw_init kept alive.
-    // Session 1 reads cost 0 ANE ops (retargets cost 1 daemon write64_max).
-    // kread64 fails post-rotation because the READ carrier is rejected and
-    // the client is exhausted (ANE code=6).  KBULK bypasses both problems.
-    [self append:@"INTEGRAL using KBULK session (kept from init)"];
+    // v72: open a fresh KBULK session for the integral probe.
+    // krw_init's session is closed by PROBE_COMPLETE; the probe must
+    // open its own.  Reads cost 0 ANE ops; retargets cost 1 F2-B write.
+    int bulkBegin = krw_kread_bulk_session_begin();
+    [self append:[NSString stringWithFormat:
+        @"INTEGRAL KBULK session begin=%d", bulkBegin]];
 
     // v63: Try allproc (DATA segment, readable) instead of kernelBase
     // (TEXT segment, possibly XO under SPTM).
