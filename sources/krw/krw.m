@@ -4470,7 +4470,10 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         return YES;
     }
 
-    usleep(500000);
+    // v71: 500ms pre-write sleep was causing 4.5s+ total delay across 9+
+    // retargets, leaving kernel structures stale and triggering panics.
+    // F2-B writes are instantaneous (str x21,[x20]); 10ms is plenty.
+    usleep(_bulkReadAckReady ? 500000 : 10000);
     const uint64_t previous = _bulkReadCurrentData;
     const BOOL monotonic = !forceExact && !_bulkReadPointerUncertain &&
         value > previous;
