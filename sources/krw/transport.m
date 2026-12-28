@@ -497,6 +497,10 @@ static BOOL KRWDirectLoadClonedModel(
     return _qos;
 }
 
+- (BOOL)useDaemonConnection {
+    return _useDaemonConn;
+}
+
 - (void)beginBufferedJournal {
     NSLock *lock = KRWLoadJournalLock();
     [lock lock];

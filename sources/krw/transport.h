@@ -18,6 +18,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface KRWTransport : NSObject
 
 @property(nonatomic, readonly) unsigned int qos;
+@property(nonatomic, readonly) BOOL useDaemonConnection;
 
 - (BOOL)startWithError:(NSError **)error;
 - (nullable KRWModelLoadResult *)loadModelData:(NSData *)data
