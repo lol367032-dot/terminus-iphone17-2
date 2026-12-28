@@ -2678,6 +2678,10 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     return YES;
 }
 
+- (BOOL)isF2BAvailable {
+    return _transport.useDaemonConnection && _f2bWriteTemplate != nil;
+}
+
 - (BOOL)write64F2BAtAddress:(uint64_t)address
                        value:(uint64_t)value
                        error:(NSError **)error {

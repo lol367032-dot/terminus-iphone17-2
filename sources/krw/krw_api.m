@@ -507,6 +507,45 @@ int krw_kwrite64_exact(uint64_t address, uint64_t value) {
     }
 }
 
+int krw_kwrite64_f2b(uint64_t address, uint64_t value) {
+    uint64_t start = mach_absolute_time();
+    NSRecursiveLock *lock = GlobalLock();
+    [lock lock];
+    @try {
+        if (!gContext.ready) {
+            return SetError(KRWStatusNotReady, @"kwrite64_f2b before krw_init");
+        }
+        if (![gContext isF2BAvailable]) {
+            return SetError(KRWStatusPrimitiveFailed,
+                @"kwrite64_f2b: F2-B template not loaded");
+        }
+        NSError *error = nil;
+        if (![gContext write64F2BAtAddress:address value:value error:&error]) {
+            return SetError(KRWStatusPrimitiveFailed,
+                [NSString stringWithFormat:@"kwrite64_f2b %@ failed: %@",
+                    Hex64(address),
+                    error.localizedDescription ?: gContext.lastError]);
+        }
+        gLastError = @"";
+        [gContext recordAPIEvent:[NSString stringWithFormat:
+            @"KRW_API kwrite64_f2b PASS address=%@ value=%@ elapsed_ms=%llu",
+            Hex64(address), Hex64(value), ElapsedMilliseconds(start)]];
+        return KRWStatusOK;
+    } @finally {
+        [lock unlock];
+    }
+}
+
+BOOL krw_is_f2b_available(void) {
+    NSRecursiveLock *lock = GlobalLock();
+    [lock lock];
+    @try {
+        return gContext && [gContext isF2BAvailable];
+    } @finally {
+        [lock unlock];
+    }
+}
+
 int krw_transport_quiesce(uint32_t timeout_ms) {
     NSRecursiveLock *lock = GlobalLock();
     [lock lock];

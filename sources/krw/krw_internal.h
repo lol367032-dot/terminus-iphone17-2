@@ -88,6 +88,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)quiesceTransportWithTimeout:(NSTimeInterval)timeout
                               error:(NSError **)error;
 - (BOOL)runProofWithError:(NSError **)error;
+- (BOOL)write64F2BAtAddress:(uint64_t)address
+                       value:(uint64_t)value
+                       error:(NSError **)error;
+- (BOOL)isF2BAvailable;
 
 @end
 
