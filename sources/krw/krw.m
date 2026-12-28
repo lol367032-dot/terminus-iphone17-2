@@ -4348,10 +4348,8 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                 code:84 error:error];
         }
     }
-    [self emit:@"PROBE_FREEZE_PAUSE 50ms"];
-    usleep(50000);
     [self emit:[NSString stringWithFormat:
-        @"PROBE_FREEZE_RESUME freezeLast=%d", freezeLast]];
+        @"PROBE_FREEZE_CONTINUE freezeLast=%d", freezeLast]];
     BOOL freezeCurrent = freezeLast &&
         [self write64MaxAtAddress:control + 8 value:0x100
                             error:&freezeError];
