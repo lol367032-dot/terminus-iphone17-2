@@ -5675,10 +5675,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             fprintf(stderr, "SOCKET CARRIER: ALL CHECKS PASSED\n");
 #endif // Socket carrier deferred
         } while (0);
+        // v68: keep KBULK session alive for callers (integral probe).
+        // Session 1 reads cost 0 ANE ops; only retargets cost 1 daemon
+        // write64_max (proven working in v67 hash walk log).  The
+        // caller MUST call endBulkReadSession when done.
         if (bulkActive) {
-            NSError *cleanErr = nil;
-            [self endBulkReadSessionWithError:&cleanErr];
-            bulkActive = NO;
+            [self emit:@"KBULK_KEEP session kept alive for caller"];
         }
         if (!passed) {
             fprintf(stderr, "SOCKET CARRIER: FAIL reason=%s\n",
