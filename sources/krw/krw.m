@@ -4348,8 +4348,10 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                 code:84 error:error];
         }
     }
+    [self emit:@"PROBE_FREEZE_PAUSE 50ms"];
+    usleep(50000);
     [self emit:[NSString stringWithFormat:
-        @"PROBE_FREEZE_CONTINUE freezeLast=%d", freezeLast]];
+        @"PROBE_FREEZE_RESUME freezeLast=%d", freezeLast]];
     BOOL freezeCurrent = freezeLast &&
         [self write64MaxAtAddress:control + 8 value:0x100
                             error:&freezeError];
@@ -6402,7 +6404,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         // read falls back to the sealed path instead of failing forever.
         NSError *directError = nil;
         BOOL directRestore = NO;
-        if (UsesComposedExactWrite(_profile) && _profile->zeroMapCount == 1) {
+        if (UsesComposedExactWrite(_profile)) {
+            [self emit:[NSString stringWithFormat:
+                @"KBULK RESTORE F2B target=%@ value=%@",
+                Hex64(_bulkReadControl + 0x18),
+                Hex64(_bulkReadOriginalData)]];
             directRestore = [self bootstrapWrite64AtAddress:
                 _bulkReadControl + 0x18
                                                    value:_bulkReadOriginalData
