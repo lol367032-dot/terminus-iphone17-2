@@ -1686,6 +1686,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
     // Offsets from v77 A3 dump: +0x18=uid/gid, +0x20=ruid/rgid, +0x28=svuid/svgid.
     BOOL escalated = NO;
     int writeStatus = KRWStatusInvalidArgument;
+    BOOL socketActive = krw_is_socket_carrier_active();
     BOOL f2bReady = krw_is_f2b_available();
     [self writeRunLog:[NSString stringWithFormat:
         @"B3_SYNC PLAN ucred=%#llx f2b=%d (v92: zero uid fields, no ptr swap)",
