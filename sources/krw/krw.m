@@ -875,6 +875,7 @@ static BOOL RelayBytesEqual(NSData *left, NSData *right,
     NSUInteger _bulkReadValuePollCount;
     uint64_t _bulkReadSessionStartTicks;
     BOOL _bulkReadBufferedLogging;
+    BOOL _bulkReadRotatedOnce;
     // Keep setup records in order and sync them at bounded checkpoints.
     // This covers the exact-write scratch and the later socket bootstrap.
     BOOL _bootstrapBufferedLogging;
@@ -4293,13 +4294,19 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     // loads — the daemon's internal per-connection state appears to
     // degrade write reliability even though the load budget is not
     // exhausted.  Rotation costs 0 ANE ops, just 50ms.
-    if (_transport.useDaemonConnection) {
+    // v83: SKIP rotation for session 2 — the cumulative held connections
+    // (rotateDaemonConnectionWithError never releases the old one) may be
+    // what triggers the watchdog reboot.  Test: one variable at a time.
+    if (_transport.useDaemonConnection && !_bulkReadRotatedOnce) {
         NSError *rotErr = nil;
         BOOL rotated = [_transport rotateDaemonConnectionWithError:&rotErr];
+        _bulkReadRotatedOnce = YES;
         [self emit:[NSString stringWithFormat:
             @"KBULK_PRE_ROTATE ok=%d err=%@",
             rotated ? 1 : 0,
             rotErr.localizedDescription ?: @"none"]];
+    } else if (_transport.useDaemonConnection) {
+        [self emit:@"KBULK_PRE_ROTATE SKIPPED (session 2, no re-rotate)"];
     }
 
     [self emit:@"KBULK_BEGIN ANE cooldown 3s before first op"];
