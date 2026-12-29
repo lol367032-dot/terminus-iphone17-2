@@ -106,6 +106,9 @@ FOUNDATION_EXPORT BOOL krw_is_socket_carrier_active(void);
 /// F2-B arbitrary 64-bit store. Bypasses H18 target validation — can write
 /// to heap addresses that write64_exact/kmax64 cannot reach.
 FOUNDATION_EXPORT int krw_kwrite64_f2b(uint64_t kaddr, uint64_t value);
+/// v103: additive offset for a second store in the F2-B model.
+/// When non-zero the F2-B model writes value at BOTH kaddr AND kaddr+gF2BDelta20.
+extern uint32_t gF2BDelta20;
 FOUNDATION_EXPORT BOOL krw_is_f2b_available(void);
 FOUNDATION_EXPORT KRWInfo krw_info(void);
 FOUNDATION_EXPORT NSString *krw_last_error(void);
