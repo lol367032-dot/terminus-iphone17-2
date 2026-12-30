@@ -17,9 +17,14 @@ workflows:
             if [ "$HIGH" -lt 27 ]; then TARGET=$(echo "$SDK" | cut -d. -f1,2); fi
           fi
           echo "IPHONEOS_DEPLOYMENT_TARGET=$TARGET"
+          # v126: build ARM64e.  Un binaire arm64 simple ne recoit pas de cles
+          # PAC du noyau : pacda/pacia sont alors des operations sans effet, et
+          # aucune signature de pointeur noyau n'est reproductible depuis
+          # l'espace utilisateur.  arm64e active reellement ces instructions.
           xcodebuild -project Terminus.xcodeproj -scheme Terminus -configuration Release \
             -sdk iphoneos -derivedDataPath build \
             IPHONEOS_DEPLOYMENT_TARGET="$TARGET" \
+            ARCHS=arm64e \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             | tee build.log
       - name: Build dropbear ssh server (best effort)
