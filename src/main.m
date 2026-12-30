@@ -9,7 +9,6 @@
 #import <stdlib.h>
 #import <string.h>
 #import <sys/sysctl.h>
-#import <libproc.h>
 #import <unistd.h>
 #import <fcntl.h>
 #import <errno.h>
@@ -17,6 +16,12 @@
 #import <sys/socket.h>
 #import <spawn.h>
 #import <sys/wait.h>
+
+// v130: proc_listallpids / proc_name sont declares ici plutot qu'importes.
+// `#import <libproc.h>` fait echouer ScanDependencies de main.m sur ce SDK
+// (build v130 en echec), alors que les symboles sont bien dans libSystem.
+extern int proc_listallpids(void *buffer, int buffersize);
+extern int proc_name(int pid, void *buffer, uint32_t buffersize);
 
 static NSString *SystemValue(const char *name)
 {
