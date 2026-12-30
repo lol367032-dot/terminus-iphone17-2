@@ -1703,20 +1703,26 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         uint64_t slide = info.kernelSlide;
 
         // ===== S1: task_for_pid SANS ecriture =====
+        // v128: task_for_pid prend TROIS arguments sur Darwin : le troisieme est
+        // un int dans lequel le noyau ecrit le pid cible (le "PPL").  Il doit
+        // etre initialise a la valeur du pid demande.
         {
             mach_port_name_t lt = MACH_PORT_NULL;
-            kern_return_t kr = task_for_pid(1, &lt);
+            int tgtLaunchd = 1;
+            kern_return_t kr = task_for_pid(1, &lt, &tgtLaunchd);
             [self writeRunLog:[NSString stringWithFormat:
-                @"S1_TFP_LAUNCHD kr=%d port=%#x selfpid=%d",
-                kr, lt, getpid()]];
+                @"S1_TFP_LAUNCHD kr=%d port=%#x target=%d selfpid=%d",
+                kr, lt, tgtLaunchd, getpid()]];
             mach_port_name_t own = MACH_PORT_NULL;
-            kern_return_t kr2 = task_for_pid(getpid(), &own);
+            int tgtOwn = getpid();
+            kern_return_t kr2 = task_for_pid(getpid(), &own, &tgtOwn);
             [self writeRunLog:[NSString stringWithFormat:
-                @"S1_TFP_SELF kr=%d port=%#x", kr2, own]];
+                @"S1_TFP_SELF kr=%d port=%#x target=%d", kr2, own, tgtOwn]];
             mach_port_name_t sb = MACH_PORT_NULL;
-            kern_return_t kr3 = task_for_pid(37, &sb);
+            int tgtSb = 37;
+            kern_return_t kr3 = task_for_pid(37, &sb, &tgtSb);
             [self writeRunLog:[NSString stringWithFormat:
-                @"S1_TFP_37 kr=%d port=%#x", kr3, sb]];
+                @"S1_TFP_37 kr=%d port=%#x target=%d", kr3, sb, tgtSb]];
             if (MACH_PORT_VALID(own)) mach_port_deallocate(mach_task_self(), own);
             if (MACH_PORT_VALID(lt)) mach_port_deallocate(mach_task_self(), lt);
             if (MACH_PORT_VALID(sb)) mach_port_deallocate(mach_task_self(), sb);
