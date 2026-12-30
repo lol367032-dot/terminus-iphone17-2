@@ -285,6 +285,13 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
             // pid a cote et echouerait sur tous les processus.
             offsets.proc_pid_hash_link = 0x48;
             offsets.platform_task_policy = UINT64_C(0xfffffff007ee4d88);
+            // v145: MESURED on iPhone17,2 / 24A446 (main.m, B1b tranche 1) on
+            // SpringBoard's task, then verified by the queue invariant
+            // *(first + 8) == task + 0x328.  The upstream table's 0x50 belongs
+            // to another build: on this device task+0x50 points into an APFS
+            // structure (v142).  task+0x450 is an EMPTY self-referential head,
+            // not the thread list.
+            offsets.task_threads = 0x328;
         });
         return &offsets;
     }
