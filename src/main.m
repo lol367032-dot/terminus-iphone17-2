@@ -1713,11 +1713,17 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         uint32_t wantSize[4] = {0, 0, 0, 0};
         int nWant = 0;
         {
-            uint32_t si[32];
-            memset(si, 0, sizeof(si));
+            ipc_info_space_t spaceInfo;
+            ipc_info_name_array_t tblInfo = 0;
+            mach_msg_type_number_t tblCnt = 0;
+            ipc_info_tree_name_array_t treeInfo = 0;
+            mach_msg_type_number_t treeCnt = 0;
+            memset(&spaceInfo, 0, sizeof(spaceInfo));
             kern_return_t skr = mach_port_space_info(mach_task_self(),
-                (void *)si);
-            [self writeRunLog:[NSString stringWithFormat:@"S4_SPACEINFO kr=%d", skr]];
+                &spaceInfo, &tblInfo, &tblCnt, &treeInfo, &treeCnt);
+            [self writeRunLog:[NSString stringWithFormat:
+                @"S4_SPACEINFO kr=%d tblCnt=%u treeCnt=%u", skr, tblCnt, treeCnt]];
+            uint32_t *si = (uint32_t *)&spaceInfo;
             for (int i = 0; i < 8; i++)
                 [self writeRunLog:[NSString stringWithFormat:
                     @"S4_SI[%d]=%#010x", i, si[i]]];
@@ -1726,6 +1732,22 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                 if (u >= 16 && u <= (1u << 24) && (u & (u - 1)) == 0)
                     wantSize[nWant++] = u;
             }
+            if (skr == KERN_SUCCESS && tblInfo && tblCnt > 0) {
+                uint32_t *te = (uint32_t *)tblInfo;
+                size_t esz = sizeof(ipc_info_name_t) / 4;
+                [self writeRunLog:[NSString stringWithFormat:
+                    @"S4_ESZ words=%lu", (unsigned long)esz]];
+                for (int e = 0; e < 3 && (mach_msg_type_number_t)e < tblCnt; e++) {
+                    for (int w = 0; w < (int)esz && w < 12; w++)
+                        [self writeRunLog:[NSString stringWithFormat:
+                            @"S4_TE[%d][%d]=%#010x", e, w, te[e * esz + w]]];
+                }
+                vm_deallocate(mach_task_self(), (vm_address_t)tblInfo,
+                    tblCnt * sizeof(ipc_info_name_t));
+            }
+            if (skr == KERN_SUCCESS && treeInfo && treeCnt > 0)
+                vm_deallocate(mach_task_self(), (vm_address_t)treeInfo,
+                    treeCnt * sizeof(ipc_info_tree_name_t));
             [self writeRunLog:[NSString stringWithFormat:
                 @"S4_WANT n=%d s0=%#x s1=%#x s2=%#x s3=%#x",
                 nWant, wantSize[0], wantSize[1], wantSize[2], wantSize[3]]];
