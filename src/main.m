@@ -1818,10 +1818,13 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                 @"S3 ctl=%#llx io_bits=%#x type=%u flags=%#x ops=%d",
                 ctl, bits, (unsigned)(bits & 0xff),
                 (unsigned)((bits >> 8) & 0x7), b1bOps]];
-            if ((bits & 0xffU) != 2) {
+            // Le moteur duo exige le type 17 (duo_milestone.m:2865) ; le type 2
+            // (IKOT_TASK) est accepte aussi, pour ne pas perdre la mesure si la
+            // numerotation differe sur ce build.
+            if ((bits & 0xffU) != 17 && (bits & 0xffU) != 2) {
                 [self writeRunLog:[NSString stringWithFormat:
                     @"S3_ABORT task+%#lx n est pas un port de tache "
-                    @"(type=%u, attendu 2)", ctlOffset,
+                    @"(type=%u, attendu 17 ou 2)", ctlOffset,
                     (unsigned)(bits & 0xff)]];
                 goto b1b_done;
             }
