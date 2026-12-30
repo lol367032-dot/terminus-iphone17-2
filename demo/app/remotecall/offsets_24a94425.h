@@ -278,6 +278,12 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
             // (main.m, descriptorStatic): the table value 0xfffffff00b87f948
             // belongs to another build and reads the wrong global here.
             offsets.pid_hash_descriptor = UINT64_C(0xfffffff00b834318);
+            // v130: MESURED on iPhone17,2 by our own chain code (main.m,
+            // chainResolveFull).  Le seau du hash contient proc+0x48, donc
+            // proc = link - 0x48 et le pid est a proc+0x60.  La table amont
+            // donne 0xa0, qui appartient a un autre build : le duo lirait le
+            // pid a cote et echouerait sur tous les processus.
+            offsets.proc_pid_hash_link = 0x48;
             offsets.platform_task_policy = UINT64_C(0xfffffff007ee4d88);
         });
         return &offsets;
