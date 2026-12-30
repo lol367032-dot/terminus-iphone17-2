@@ -547,6 +547,21 @@ static uint64_t RCResolveProcHead(uint64_t raw, uint32_t *pidOut,
         }
         return KRWStatusOK;
     }
+    if (stage == 6) {
+        // v161 : sonde en LECTURE SEULE du pont de port kmsg.  Elle lit le
+        // descripteur de port d'un message Mach que nous avons mis en file, et
+        // le port de tache cache de SpringBoard a task+0xc0 (mesure v161 :
+        // io_bits=0x211, type 17, exactement ce qu'exige le moteur duo).  Aucun
+        // etat noyau n'est modifie.
+        if (!krw_duo_kmsg_port_bridge_probe(logger, &error)) {
+            [self append:[NSString stringWithFormat:
+                @"duo stage 6 kmsg port bridge probe failed: %@",
+                error.localizedDescription ?: @"unknown"]];
+            return KRWStatusVerificationFailed;
+        }
+        [self append:@"duo stage 6 kmsg port bridge probe PASS"];
+        return KRWStatusOK;
+    }
     return [self runDuoRemotecall];
 }
 
@@ -2672,7 +2687,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                 stage = [arguments[stageIndex + 1] integerValue];
             }
             if (stage < 1) stage = 1;
-            if (stage > 5) stage = 5;
+            if (stage > 6) stage = 6;
             [self setRunTitle:@"TESTING"];
             [self appendStage:[NSString stringWithFormat:
                 @"2/2  duo stage %ld", (long)stage]];
