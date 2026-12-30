@@ -1850,6 +1850,25 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     @"S3_ABORT le kobject %#llx n est pas la tache %#llx",
                     kobj, task]];
             }
+
+            // S4 : la condition rawStorageCompatible du moteur duo
+            // (duo_milestone.m:2856) : le port cache de NOTRE tache doit etre
+            // egal au ie_object BRUT de notre entree mach_task_self().
+            uint64_t selfTask = p + 0x768;
+            uint64_t selfCtlRaw = 0;
+            if (safe(selfTask + (uint64_t)ctlOffset) &&
+                krw_kreadbuf(selfTask + (uint64_t)ctlOffset, &selfCtlRaw,
+                             sizeof(selfCtlRaw)) == KRWStatusOK) {
+                b1bOps++;
+                [self writeRunLog:[NSString stringWithFormat:
+                    @"S4 selfTask=%#llx selfCtlRaw=%#llx selfEntryRaw=%#llx "
+                    @"rawStorageCompatible=%d ops=%d",
+                    selfTask, selfCtlRaw, entry[0],
+                    (selfCtlRaw == entry[0]) ? 1 : 0, b1bOps]];
+            } else {
+                [self writeRunLog:[NSString stringWithFormat:
+                    @"S4 selfCtlRaw illisible (selfTask=%#llx)", selfTask]];
+            }
             [self writeRunLog:[NSString stringWithFormat:
                 @"S3_RESULT ctl=%#lx found=%d ops=%d budget=%d",
                 ctlOffset, isTaskPort ? 1 : 0, b1bOps, B1B_BUDGET]];
