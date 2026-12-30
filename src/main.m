@@ -1713,10 +1713,10 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         uint32_t wantSize[4] = {0, 0, 0, 0};
         int nWant = 0;
         {
-            uint32_t si[8];
+            uint32_t si[32];
             memset(si, 0, sizeof(si));
             kern_return_t skr = mach_port_space_info(mach_task_self(),
-                (mach_port_space_info_t *)si);
+                (void *)si);
             [self writeRunLog:[NSString stringWithFormat:@"S4_SPACEINFO kr=%d", skr]];
             for (int i = 0; i < 8; i++)
                 [self writeRunLog:[NSString stringWithFormat:
