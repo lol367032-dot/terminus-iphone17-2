@@ -274,7 +274,10 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
             // this kernel differs and the address must be derived from
             // the kernel code before any of these offsets is trusted.
             offsets.allproc = UINT64_C(0xfffffff00b7c8840);
-            offsets.pid_hash_descriptor = UINT64_C(0xfffffff00b87f948);
+            // v127: MEASURED on iPhone17,2 / 24A446 by our own chain code
+            // (main.m, descriptorStatic): the table value 0xfffffff00b87f948
+            // belongs to another build and reads the wrong global here.
+            offsets.pid_hash_descriptor = UINT64_C(0xfffffff00b834318);
             offsets.platform_task_policy = UINT64_C(0xfffffff007ee4d88);
         });
         return &offsets;

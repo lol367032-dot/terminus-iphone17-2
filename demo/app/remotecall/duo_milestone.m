@@ -72,9 +72,26 @@ extern int proc_pidinfo(int, int, uint64_t, void *, int);
 
 static NSString *const KRWDuoRCErrorDomain = @"com.0xjohnny.krw.duo-rc";
 
-static const uint64_t kDuoVAMask = 0x3ffffffffffULL;
-static const uint64_t kDuoVASign = 0x20000000000ULL;
-static const uint64_t kDuoTagMask = 0x0f00000000000000ULL;
+// v127: VA noyau et signature des pointeurs, mesures sur NOTRE build
+// (iPhone17,2 / 24A446), et non sur celui de l'amont (iPhone19,4 / 24A94425).
+//
+// Mesures (runs v119 a v126) :
+//   - le VA noyau fait 39 bits, pas 42 : un pointeur canonique porte
+//     0xfffffc00.... a 0xffffffff...., le bit 38 est le signe, et les bits
+//     39..63 portent une SIGNATURE (variable d'un champ a l'autre), pas un tag
+//     a reappliquer ;
+//   - kDuoTagMask a 0 : avec un tag non nul, RCPointerForAccess et
+//     RCDecodeSMRPointer réinjecteraient les bits 56..59 de la valeur brute
+//     dans l'adresse canonique, et l'adresse obtenue ne serait pas celle du
+//     noyau ;
+//   - le decodage SMR reste correct pour le pointeur de table : ses bits bas
+//     portent une etiquette (0x008, 0x00a, 0x019 selon les boots), et le
+//     noyau les efface en arrivant.
+//
+// La logique de RCDecodeSMRPointer est donc inchangee : seul le masque change.
+static const uint64_t kDuoVAMask = 0x7fffffffffULL;
+static const uint64_t kDuoVASign = 0x4000000000ULL;
+static const uint64_t kDuoTagMask = 0x0ULL;
 static const uint64_t kDuoUserVAMask = 0x7fffffffffULL;
 
 enum {
