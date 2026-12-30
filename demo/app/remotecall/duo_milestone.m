@@ -717,6 +717,27 @@ static BOOL RCResolveProcByPID(pid_t wanted, uint64_t slide,
             return NO;
         }
         if (pid == (uint32_t)wanted) {
+            // v137 : sur iPhone17,2 / 24A446, le proc reel n'est PAS a
+            // link - proc_pid_hash_link.  Cette valeur ne sert qu'a lire le pid
+            // au bon endroit (link + 0x18).  Le vrai proc est a DEUX niveaux :
+            //   taskObject = *(link + 0x10), puis proc = *(taskObject + 0x20)
+            // Mesure : v137, S1_TASK / S1_PROC, puis S2_PROC pid=1
+            // comm="launchd" et pid=37 comm="SpringBoard".
+            uint64_t rawTask = 0;
+            uint64_t rawProc = 0;
+            if (RCRead64(link + 0x10, &rawTask, error, @"hash taskObject")) {
+                uint64_t taskObject = RCPointerForAccess(rawTask);
+                if (RCIsKernelPointer(taskObject) &&
+                    RCRead64(taskObject + 0x20, &rawProc, error,
+                             @"hash proc")) {
+                    uint64_t realProc = RCPointerForAccess(rawProc);
+                    if (RCIsKernelPointer(realProc)) {
+                        *procOut = realProc;
+                        return YES;
+                    }
+                }
+            }
+            // repli : l'ancienne derivation (incorrecte sur ce build)
             *procOut = proc;
             return YES;
         }
