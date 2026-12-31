@@ -2345,15 +2345,11 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                         n, u, th, st, sl, sv, pc, sysno, w0, w1, b1bOps]];
                     // candidat : bloque, pas dans sigsuspend, rien en attente
                     // v212 : les arguments ne sont lus que pour le fil retenu.
-                        @"x3=%#llx x4=%#llx x5=%#llx x6=%#llx x7=%#llx",
-                        n, xs[0], xs[1], xs[2], xs[3], xs[4], xs[5], xs[6],
-                        xs[7]]];
                     if (sysno != 410 && sysno != -999 &&
                         (st & 0xff) == 0x1 && sl == 0 && safe(sv)) {
                         bU = u; bTh = th; bSaved = sv; bState = st;
                         bSig = sl; bSys = sysno;
                         break;   // arret au premier fil eligible
-                    }
                     }
                     uint64_t rawNext = 0;
                     if (!safe(u + 0x118)) break;
