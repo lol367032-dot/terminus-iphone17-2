@@ -1939,7 +1939,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         uint64_t slide = info.kernelSlide;
         mach_port_t selfThreadName = mach_thread_self();
         [self writeRunLog:[NSString stringWithFormat:
-            @"B1b_SYNC v211 slide=%#llx selfpid=%d thread_name=%u tro=%#lx "
+            @"B1b_SYNC v212 slide=%#llx selfpid=%d thread_name=%u tro=%#lx "
             @"chunk=%ld",
             slide, getpid(), (unsigned)selfThreadName, troOffset, troChunk]];
 
@@ -2015,7 +2015,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             goto b1b_done;
         }
 
-        // ===== S39 (v211): preferer un fil dont l'attente est bornee (x4 non nul) =====
+        // ===== S39 (v212): arret au premier fil eligible, arguments au bon offset =====
         //
         // v200 a mesure l'appel systeme du fil de powerd :
         //   S37_SYSCALL pc=0x245f091e4 m24=d2803350 m28=d4001001
@@ -2120,6 +2120,16 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         // se reveille jamais seul.  On lit donc x0..x7 du contexte sauvegarde
         // (un seul kreadbuf de 64 octets, hors hash JOP) et on retient de
         // preference un fil dont le x4 est non nul.
+        //
+        // v212 : v211 a montre deux defauts.  (1) Les registres x0..x7 sont a
+        // sv+8, pas sv+0 : ARM_SAVED_STATE64 commence par flavor (4 octets) +
+        // reserved (4 octets), et la lecture etait decalee d'un cran — xs[0]
+        // valait 0x4a00000015, soit flavor=0x15 (ARM_THREAD_STATE64) et
+        // reserved=0x4a.  (2) La preference pour un delai non nul a fait
+        // enumerer les quatre fils (37 operations) et l'ANE s'est epuise avant
+        // l'armement : S39_REJET neon=0 sp=0, puis S39_NO_THREAD.  On revient
+        // donc a l'arret au premier fil eligible, et les arguments ne sont lus
+        // que pour le fil retenu, au bon offset.
         {
             int (^wF2B)(uint64_t, uint64_t) = ^int(uint64_t a, uint64_t v) {
                 for (int i = 0; i < 6; i++) {
@@ -2334,30 +2344,16 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                         @"w0=%08x w1=%08x ops=%d",
                         n, u, th, st, sl, sv, pc, sysno, w0, w1, b1bOps]];
                     // candidat : bloque, pas dans sigsuspend, rien en attente
-                    // v211 : x0..x7 du contexte sauvegarde (hors hash JOP).
-                    // Pour kevent64, x4 est le pointeur de delai : non nul,
-                    // le fil se reveille periodiquement et le signal en
-                    // attente est livre a chaque retour d'appel systeme.
-                    uint64_t xs[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-                    if (safe(sv)) {
-                        rK(sv, xs, sizeof(xs));
-                        b1bOps++;
-                    }
-                    [self writeRunLog:[NSString stringWithFormat:
-                        @"S39_ARGS n=%d x0=%#llx x1=%#llx x2=%#llx "
+                    // v212 : les arguments ne sont lus que pour le fil retenu.
                         @"x3=%#llx x4=%#llx x5=%#llx x6=%#llx x7=%#llx",
                         n, xs[0], xs[1], xs[2], xs[3], xs[4], xs[5], xs[6],
                         xs[7]]];
-                    int timeoutOK = (xs[4] != 0) ? 1 : 0;
-                    // on retient le premier fil eligible ; si un fil a un
-                    // delai d'attente, il est prefere a un fil sans delai.
                     if (sysno != 410 && sysno != -999 &&
-                        (st & 0xff) == 0x1 && sl == 0 && safe(sv) &&
-                        (bU == 0 || (timeoutOK && !bHasTimeout))) {
+                        (st & 0xff) == 0x1 && sl == 0 && safe(sv)) {
                         bU = u; bTh = th; bSaved = sv; bState = st;
-                        bSig = sl; bSys = sysno; bX4 = xs[4];
-                        bHasTimeout = timeoutOK;
-                        if (timeoutOK) break;   // delai non nul : ideal
+                        bSig = sl; bSys = sysno;
+                        break;   // arret au premier fil eligible
+                    }
                     }
                     uint64_t rawNext = 0;
                     if (!safe(u + 0x118)) break;
@@ -2369,6 +2365,20 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     uint64_t nx = dec39(rawNext);
                     if (nx == firstU || nx == u || !safe(nx)) break;
                     u = nx;
+                }
+                // v212 : x0..x7 du fil retenu.  ARM_SAVED_STATE64 commence par
+                // flavor (4 octets) + reserved (4 octets) : x[0] est donc a
+                // sv+8, pas sv+0.  (v211 lisait sv+0 et voyait flavor=0x15.)
+                if (bU != 0 && safe(bSaved + 0x48)) {
+                    uint64_t xs[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+                    if (rK(bSaved + 8, xs, sizeof(xs)) == KRWStatusOK) {
+                        b1bOps++;
+                        [self writeRunLog:[NSString stringWithFormat:
+                            @"S39_ARGS x0=%#llx x1=%#llx x2=%#llx x3=%#llx "
+                            @"x4=%#llx x5=%#llx x6=%#llx x7=%#llx",
+                            xs[0], xs[1], xs[2], xs[3], xs[4], xs[5],
+                            xs[6], xs[7]]];
+                    }
                 }
                 // le neon et le sp du fil retenu
                 if (bU != 0) {
