@@ -2527,7 +2527,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     // (mesure du 31/12 06:53:33).  On lit d'abord.
                     // wF2B(bTh + 0x430, astBase | (0x80ULL << 32));
                     // b1bOps++;
-                    }
+                    // } (accolade de l'ancien if, neutralisee)
                     uint64_t chk = 0;
                     uint32_t sl = 0;
                     int livre = 0;
