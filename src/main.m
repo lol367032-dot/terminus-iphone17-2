@@ -18,7 +18,7 @@
 #import <sys/wait.h>
 #import <signal.h>
 #import <pthread.h>
-#import <ucontext.h>
+#import <sys/ucontext.h>
 
 // v174 : capture du cadre de signal construit par le noyau.
 static volatile uint64_t v174SP, v174PC, v174MCtx, v174Neon;
@@ -30,10 +30,13 @@ static void v174SignalHandler(int signo, siginfo_t *info, void *ctx)
 {
     ucontext_t *uc = (ucontext_t *)ctx;
     v174Hits++;
-    v174SP = uc->uc_mcontext->__ss.__sp;
-    v174PC = uc->uc_mcontext->__ss.__pc;
+    // __darwin_arm_thread_state64 : x[29] a 0x00, fp 0xe8, lr 0xf0,
+    // sp 0xf8, pc 0x100.  On lit par offset : les noms de champs varient
+    // d'un SDK a l'autre, les offsets non.
+    v174SP = ((uint64_t *)&uc->uc_mcontext->__ss)[31];
+    v174PC = ((uint64_t *)&uc->uc_mcontext->__ss)[32];
     v174MCtx = (uint64_t)(uintptr_t)uc->uc_mcontext;
-    v174Neon = (uint64_t)(uintptr_t)uc->uc_mcontext->__ns;
+    v174Neon = (uint64_t)(uintptr_t)&uc->uc_mcontext->__ns;
 }
 
 static void *v174HelperThread(void *arg)
