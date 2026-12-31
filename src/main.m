@@ -23,7 +23,6 @@
 #import <sys/stat.h>
 #import <crt_externs.h>
 #import <notify.h>
-#import <IOKit/pwr_mgt/IOPMLib.h>
 
 // v178 : capture des 29 registres du cadre de signal, sans rien restaurer.
 static volatile uint64_t v178Regs[29];
@@ -2016,7 +2015,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             goto b1b_done;
         }
 
-        // ===== S39 (v213): reveil de powerd par IOPMAssertionCreateWithName ===== 
+        // ===== S39 (v213): reveil de powerd par IOPMAssertion (dlopen, sans en-tete) =====
         //
         // v200 a mesure l'appel systeme du fil de powerd :
         //   S37_SYSCALL pc=0x245f091e4 m24=d2803350 m28=d4001001
@@ -2589,15 +2588,35 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     // et 400 s d'attente n'y changent rien) ; il dort dans
                     // kevent64 et ne se reveille que sur un evenement de sa
                     // kqueue.  IOPMAssertionCreateWithName lui en envoie un.
+                    //
+                    // L'import de IOPMLib.h casse ScanDependencies (comme
+                    // libproc.h) : on charge donc le framework par dlopen et on
+                    // resout les symboles par dlsym.
                     {
-                        IOPMAssertionID aid = 0;
-                        IOReturn ar = IOPMAssertionCreateWithName(
-                            kIOPMAssertionTypeNoIdleSleep,
-                            kIOPMAssertionLevelOn,
-                            CFSTR("terminus"), &aid);
-                        if (ar == kIOReturnSuccess) {
-                            IOPMAssertionRelease(aid);
+                        static void *ioKit = NULL;
+                        static int (*fnCreate)(CFStringRef, int,
+                                              CFStringRef, uint32_t *) = NULL;
+                        static int (*fnRelease)(uint32_t) = NULL;
+                        if (!ioKit) {
+                            ioKit = dlopen("/System/Library/Frameworks/"
+                                "IOKit.framework/IOKit", RTLD_NOW | RTLD_LOCAL);
+                            if (ioKit) {
+                                fnCreate = (int (*)(CFStringRef, int,
+                                    CFStringRef, uint32_t *))
+                                    dlsym(ioKit, "IOPMAssertionCreateWithName");
+                                fnRelease = (int (*)(uint32_t))
+                                    dlsym(ioKit, "IOPMAssertionRelease");
+                            }
                         }
+                        if (fnCreate && fnRelease) {
+                            uint32_t aid = 0;
+                            int ar = fnCreate(CFSTR("NoIdleSleep"), 255,
+                                             CFSTR("terminus"), &aid);
+                            if (ar == 0) {
+                                fnRelease(aid);
+                            }
+                        }
+                    }
                     }
                     notify_post(wakeNames[wakeIndex++ % wakeCount]);
                     wakePosts++;
