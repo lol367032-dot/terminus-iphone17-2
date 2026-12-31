@@ -2617,7 +2617,6 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                             }
                         }
                     }
-                    }
                     notify_post(wakeNames[wakeIndex++ % wakeCount]);
                     wakePosts++;
                     usleep(200000);
