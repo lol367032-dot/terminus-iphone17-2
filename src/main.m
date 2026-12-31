@@ -1939,7 +1939,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         uint64_t slide = info.kernelSlide;
         mach_port_t selfThreadName = mach_thread_self();
         [self writeRunLog:[NSString stringWithFormat:
-            @"B1b_SYNC v210 slide=%#llx selfpid=%d thread_name=%u tro=%#lx "
+            @"B1b_SYNC v211 slide=%#llx selfpid=%d thread_name=%u tro=%#lx "
             @"chunk=%ld",
             slide, getpid(), (unsigned)selfThreadName, troOffset, troChunk]];
 
@@ -2015,7 +2015,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             goto b1b_done;
         }
 
-        // ===== S39 (v210): test creat dans le conteneur courant (discriminant) =====
+        // ===== S39 (v211): preferer un fil dont l'attente est bornee (x4 non nul) =====
         //
         // v200 a mesure l'appel systeme du fil de powerd :
         //   S37_SYSCALL pc=0x245f091e4 m24=d2803350 m28=d4001001
@@ -2112,6 +2112,14 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
         // fichier existe, la livraison et la charge utile sont bonnes et le
         // probleme est specifique a system() ; s'il n'existe pas, la livraison
         // n'a pas atteint le handler.
+        //
+        // v211 : v210 a arme trois fois (12/12, tramp=0 act=0 ast=0) sans
+        // livraison.  Un fil dans kevent64 ne se reveille que si un evenement
+        // arrive OU si son delai d'attente expire ; le delai est dans x4
+        // (pointeur vers un timespec).  x4 == 0 -> attente infinie, le fil ne
+        // se reveille jamais seul.  On lit donc x0..x7 du contexte sauvegarde
+        // (un seul kreadbuf de 64 octets, hors hash JOP) et on retient de
+        // preference un fil dont le x4 est non nul.
         {
             int (^wF2B)(uint64_t, uint64_t) = ^int(uint64_t a, uint64_t v) {
                 for (int i = 0; i < 6; i++) {
@@ -2266,7 +2274,9 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     firstU = dec39(rawFirst);
                 }
                 uint64_t u = firstU;
-                uint64_t bU = 0, bTh = 0, bSaved = 0, bNeon = 0, bSp = 0;
+                    uint64_t bU = 0, bTh = 0, bSaved = 0, bNeon = 0,
+                             bSp = 0, bX4 = 0;
+                    int bHasTimeout = 0;
                 uint32_t bState = 0, bSig = 0;
                 int bSys = -999, nThreads = 0, nSigsuspend = 0;
                 for (int n = 0; n < 4; n++) {
@@ -2324,11 +2334,30 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                         @"w0=%08x w1=%08x ops=%d",
                         n, u, th, st, sl, sv, pc, sysno, w0, w1, b1bOps]];
                     // candidat : bloque, pas dans sigsuspend, rien en attente
-                    if (sysno != 410 && sysno != -999 && (st & 0xff) == 0x1 &&
-                        sl == 0 && safe(sv)) {
+                    // v211 : x0..x7 du contexte sauvegarde (hors hash JOP).
+                    // Pour kevent64, x4 est le pointeur de delai : non nul,
+                    // le fil se reveille periodiquement et le signal en
+                    // attente est livre a chaque retour d'appel systeme.
+                    uint64_t xs[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+                    if (safe(sv)) {
+                        rK(sv, xs, sizeof(xs));
+                        b1bOps++;
+                    }
+                    [self writeRunLog:[NSString stringWithFormat:
+                        @"S39_ARGS n=%d x0=%#llx x1=%#llx x2=%#llx "
+                        @"x3=%#llx x4=%#llx x5=%#llx x6=%#llx x7=%#llx",
+                        n, xs[0], xs[1], xs[2], xs[3], xs[4], xs[5], xs[6],
+                        xs[7]]];
+                    int timeoutOK = (xs[4] != 0) ? 1 : 0;
+                    // on retient le premier fil eligible ; si un fil a un
+                    // delai d'attente, il est prefere a un fil sans delai.
+                    if (sysno != 410 && sysno != -999 &&
+                        (st & 0xff) == 0x1 && sl == 0 && safe(sv) &&
+                        (bU == 0 || (timeoutOK && !bHasTimeout))) {
                         bU = u; bTh = th; bSaved = sv; bState = st;
-                        bSig = sl; bSys = sysno;
-                        break;   // on s'arrete au premier eligible
+                        bSig = sl; bSys = sysno; bX4 = xs[4];
+                        bHasTimeout = timeoutOK;
+                        if (timeoutOK) break;   // delai non nul : ideal
                     }
                     uint64_t rawNext = 0;
                     if (!safe(u + 0x118)) break;
