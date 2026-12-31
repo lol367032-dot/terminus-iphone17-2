@@ -2695,7 +2695,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                             if (ar == 0) {
                             [self writeRunLog:[NSString stringWithFormat:
                                 @"S39_IOPM rc=%d aid=%u", ar, aid]];
-                            if (ar == 0) {
+                                fnRelease(aid);
                             }
                         }
                     }
