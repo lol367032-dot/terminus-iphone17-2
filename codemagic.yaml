@@ -29,7 +29,11 @@ workflows:
             | tee build.log
       - name: Build dropbear ssh server (best effort)
         script: |
-          bash "$SRCROOT/tools/build_dropbear.sh" || echo "DROPBEAR_BUILD_FAILED"
+          # v194 : $SRCROOT est vide dans cette etape (constate sur le build
+          # 6b361231671ecd9d6e8b95e3 : "bash: /tools/build_dropbear.sh: No such
+          # file or directory").  Les autres etapes utilisent des chemins
+          # relatifs : on fait pareil.
+          bash tools/build_dropbear.sh || echo "DROPBEAR_BUILD_FAILED"
       - name: Package IPA
         script: |
           APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)

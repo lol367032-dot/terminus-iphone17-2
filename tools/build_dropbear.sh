@@ -5,8 +5,11 @@
 set -uo pipefail
 
 SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+# v194 : $SRCROOT est vide dans l'etape Codemagic ; on derive la racine du depot
+# de l'emplacement du script lui-meme.
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$HOME/dropbear-ios"
-STAGE="$SRCROOT/build/ssh"
+STAGE="$ROOT/build/ssh"
 VERSION=2026.95
 
 mkdir -p "$WORK" "$STAGE"
@@ -22,7 +25,7 @@ rm -rf "dropbear-$VERSION"
 tar xjf "dropbear-$VERSION.tar.bz2" || { echo "EXTRACTION ECHEC"; exit 1; }
 cd "dropbear-$VERSION" || exit 1
 
-python3 "$SRCROOT/tools/dropbear_ios_patch.py" . || { echo "PATCH ECHEC"; exit 1; }
+python3 "$ROOT/tools/dropbear_ios_patch.py" . || { echo "PATCH ECHEC"; exit 1; }
 
 ./configure --host=arm64-apple-darwin --disable-zlib \
   CC=clang \
