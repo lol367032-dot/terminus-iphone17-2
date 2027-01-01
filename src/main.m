@@ -2197,7 +2197,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             [self writeRunLog:[NSString stringWithFormat:
                 @"S42_SCRIPT court=%d chemin=%@ octets=%lu err=%@",
                 wShort ? 1 : 0, cmdPath, (unsigned long)script.length,
-                werr.localizedDescription ?: @"-"];
+                werr.localizedDescription ?: @"-"]];
 
             // ---------- 1) la cible ----------
             const char *pidEnv = getenv("KRW_TARGET_PID");
