@@ -2978,6 +2978,9 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             // ils sont ecrits AVANT la rafale.
             int wProc = 0, wTramp = -1, wAct = -1, wMasq = -1;
             if (canInject) {
+                // v256 : quiesce avant CHAMPS — l'ANE a besoin de recuperer
+                // entre les lectures et les ecritures
+                krw_transport_quiesce(500);
                 uint64_t n548 = 0, n550 = 0;
                 n548 = (uint64_t)(pMask & ~bit) |
                                 ((uint64_t)(pIgnore & ~bit) << 32);
