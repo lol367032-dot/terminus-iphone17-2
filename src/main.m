@@ -2317,7 +2317,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                 [self writeRunLog:[NSString stringWithFormat:
                     @"S42_FILS u0=%#llx u1=%#llx ops=%d", cand[0],
                     cand[1], s42]];
-                for (int c = 0; c < 2 && bU == 0; c++) {
+                for (int c = 0; c < 2; c++) {
                     uint64_t u = cand[c];
                     if (!safe(u) || u == 0) continue;
                     uint64_t th = u - 0x5d0;
@@ -2377,6 +2377,22 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                         @"S42_FIL n=%d u=%#llx th=%#llx etat=%#x "
                         @"saved=%#llx syscall=%d ops=%d", c, u, th, st,
                         sv, sysno, s42]];
+                    // v239 : le nom de la fonction dans laquelle le fil
+                    // est bloque.  Le pc est dans le cache partage, a la
+                    // meme adresse ici et dans la cible : dladdr le
+                    // resout sans aucune operation ANE.
+                    {
+                        Dl_info dli;
+                        memset(&dli, 0, sizeof(dli));
+                        if (pc > 0x1000 &&
+                            dladdr((void *)(uintptr_t)pc, &dli)) {
+                            [self writeRunLog:[NSString stringWithFormat:
+                                @"S42_SYM n=%d pc=%#llx sym=%s", c, pc,
+                                dli.dli_sname ? dli.dli_sname :
+                                "(anonyme)"]];
+                        }
+                    }
+                    if (bU != 0) continue;
                     if (sysno == 410 || sysno == -999) continue;
                     bU = u;
                     bTh = th;
