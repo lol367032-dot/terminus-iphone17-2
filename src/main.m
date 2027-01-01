@@ -2351,10 +2351,10 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     systemAddr, wTramp, wAct, s42]];
                 if (nW < nq || wTramp != KRWStatusOK ||
                     wAct != KRWStatusOK) {
-                    [self writeRunLog:
                     sW(actAddr, 0);
                     sW(trampAddr, 0);
                     s42 += 2;
+                    [self writeRunLog:
                         @"S42_ABORT armement incomplet -> rien n'est arme"];
                     canInject = NO;
                 }
