@@ -2126,8 +2126,10 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             int s42 = 0;
 
             // ---------- 0) le script ----------
-            NSString *proofPath =
-                [NSTemporaryDirectory() stringByAppendingPathComponent:@"r"];
+            // v229 : la preuve va dans /private/var/tmp, que notifyd (root)
+            // peut ecrire et que l'app peut verifier ; le conteneur de
+            // l'app est refuse au bac a sable du daemon.
+            NSString *proofPath = @"/private/var/tmp/T";
             NSString *bundlePath = [[NSBundle mainBundle] bundlePath];
             NSString *dropbearPath = [bundlePath
                 stringByAppendingPathComponent:@"dropbear"];
@@ -2496,6 +2498,12 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                 [self writeRunLog:[NSString stringWithFormat:
                     @"S42_SCRIPT_PRESENT present=%d errno=%d",
                     (ex == 0) ? 1 : 0, errno]];
+            }
+            {
+                int exP = access(proofPath.fileSystemRepresentation, F_OK);
+                [self writeRunLog:[NSString stringWithFormat:
+                    @"S42_PREUVE_FICHIER present=%d errno=%d",
+                    (exP == 0) ? 1 : 0, errno]];
             }
             NSString *content = [NSString stringWithContentsOfFile:proofPath
                                                        encoding:NSUTF8StringEncoding
