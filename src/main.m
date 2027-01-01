@@ -111,10 +111,13 @@ static void v222Probe(void *a0)
     for (;;) { pause(); }
 }
 
-// v248 : sonde pour le test d'offset.  Lit 6 qwords autour de x0 et boucle.
+// v249 : sonde large — scanne 160 qwords (1280 octets) au-dessus de SP
+// pour trouver ou le marqueur atterrit reellement dans le cadre signal.
 static volatile int sSelfTestProbeHit = 0;
 static volatile uint64_t sSelfTestX0 = 0, sSelfTestSP = 0;
-static volatile uint64_t sSelfTestQ[6];
+#define V249_SCAN_N 160
+static volatile uint64_t sScanBuf[V249_SCAN_N];
+static volatile int sScanHit = -1;
 
 __attribute__((noinline, used))
 static void selftest_probe_v248(void *a0) {
@@ -123,12 +126,13 @@ static void selftest_probe_v248(void *a0) {
     uint64_t sp;
     __asm__ volatile("mov %0, sp" : "=r"(sp));
     sSelfTestSP = sp;
-    sSelfTestQ[0] = *(volatile uint64_t *)(x - 16);
-    sSelfTestQ[1] = *(volatile uint64_t *)(x - 8);
-    sSelfTestQ[2] = *(volatile uint64_t *)(x);
-    sSelfTestQ[3] = *(volatile uint64_t *)(x + 8);
-    sSelfTestQ[4] = *(volatile uint64_t *)(x + 16);
-    sSelfTestQ[5] = *(volatile uint64_t *)(x + 24);
+    volatile uint64_t *base = (volatile uint64_t *)sp;
+    for (int i = 0; i < V249_SCAN_N; i++) {
+        uint64_t v = base[i];
+        sScanBuf[i] = v;
+        if (v == 0x46464f5f38343256ULL && sScanHit < 0)
+            sScanHit = i;
+    }
     sSelfTestProbeHit = 1;
     for (;;) pause();
 }
@@ -3098,35 +3102,42 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     gCaptureDone, gCaptureX0, gCapture, gCapture + 32,
                     gCapture + 64]];
             }
-            // v248 : resultat du test d'offset
+            // v249 : scan large — cherche le marqueur dans 160 qwords au-dessus de SP
             if (trampSelftest) {
                 for (int i = 0; i < 100 && !sSelfTestProbeHit; i++)
                     usleep(100000);
-                uint64_t marker = 0;
-                memcpy(&marker, kV248Mark, 8);
-                int foundAt = -1;
-                for (int i = 0; i < 6; i++) {
-                    if (sSelfTestQ[i] == marker) { foundAt = i; break; }
-                }
-                const char *lbl[] = {"-16","-8","0","+8","+16","+24"};
-                NSString *correctOff = @"?";
-                if (foundAt == 2) correctOff = @"0x120 (actuel)";
-                else if (foundAt == 4) correctOff = @"0x130 (+0x10)";
-                else if (foundAt == 0) correctOff = @"0x110 (-0x10)";
-                else if (foundAt == 3) correctOff = @"0x128 (+0x8)";
-                else if (foundAt == 5) correctOff = @"0x138 (+0x18)";
-                else if (foundAt == 1) correctOff = @"0x118 (-0x8)";
+                uint64_t markerAddr = 0;
+                int idx = sScanHit;
+                if (idx >= 0)
+                    markerAddr = sSelfTestSP + (uint64_t)idx * 8;
                 [self writeRunLog:[NSString stringWithFormat:
-                    @"V248_OFFSET hit=%d x0=%#llx sp=%#llx "
-                    @"delta=%#llx marker_at=%s correct=%@ "
-                    @"[-16]=%#llx [-8]=%#llx [0]=%#llx "
-                    @"[+8]=%#llx [+16]=%#llx [+24]=%#llx",
+                    @"V249_SCAN hit=%d x0=%#llx sp=%#llx "
+                    @"marker_idx=%d marker_addr=%#llx "
+                    @"sp_to_marker=%#llx frameSP=%#llx "
+                    @"marker_minus_frameSP=%#llx",
                     sSelfTestProbeHit, sSelfTestX0, sSelfTestSP,
-                    sSelfTestX0 - sSelfTestSP,
-                    foundAt >= 0 ? lbl[foundAt] : "ABSENT",
-                    correctOff,
-                    sSelfTestQ[0], sSelfTestQ[1], sSelfTestQ[2],
-                    sSelfTestQ[3], sSelfTestQ[4], sSelfTestQ[5]]];
+                    idx, markerAddr,
+                    idx >= 0 ? (uint64_t)idx * 8 : 0ULL,
+                    frameSP,
+                    idx >= 0 ? markerAddr - frameSP : 0ULL]];
+                if (idx >= 0 && idx >= 2 && idx + 2 < V249_SCAN_N) {
+                    [self writeRunLog:[NSString stringWithFormat:
+                        @"V249_CTX [%d]=%#llx [%d]=%#llx "
+                        @"[%d]=%#llx [%d]=%#llx [%d]=%#llx",
+                        idx-2, sScanBuf[idx-2], idx-1, sScanBuf[idx-1],
+                        idx, sScanBuf[idx], idx+1, sScanBuf[idx+1],
+                        idx+2, sScanBuf[idx+2]]];
+                }
+                if (idx < 0) {
+                    [self writeRunLog:[NSString stringWithFormat:
+                        @"V249_ABSENT scanned %d qwords from sp=%#llx "
+                        @"to %#llx — first 8: %#llx %#llx %#llx %#llx "
+                        @"%#llx %#llx %#llx %#llx",
+                        V249_SCAN_N, sSelfTestSP,
+                        sSelfTestSP + V249_SCAN_N * 8,
+                        sScanBuf[0], sScanBuf[1], sScanBuf[2], sScanBuf[3],
+                        sScanBuf[4], sScanBuf[5], sScanBuf[6], sScanBuf[7]]];
+                }
                 ok = NO;
             }
             // ---------- 8) la restauration ----------
