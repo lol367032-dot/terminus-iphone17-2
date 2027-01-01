@@ -2202,13 +2202,20 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             // v235 : dlopen recoit un chemin, pas un motif glob.  Le bundle
             // est a la meme adresse sur le systeme de fichiers pour les
             // deux processus, donc le chemin lu ici est valable la-bas.
-            NSString *dylibPath = [bundlePath
+            // v237 : /var est un lien vers /private/var, donc le meme
+            // chemin tient en 67 caracteres (9 qwords) au lieu de 97 (13
+            // qwords) : le budget ANE tient alors jusqu'au bout.
+            NSString *dylibFull = [bundlePath
                 stringByAppendingPathComponent:@"root.dylib"];
+            NSString *dylibPath = [dylibFull
+                stringByReplacingOccurrencesOfString:@"/private"
+                                      withString:@""];
             NSString *cmdPath = dylibPath;
             [self writeRunLog:[NSString stringWithFormat:
-                @"S42_DYLIB chemin=%@ present=%d", dylibPath,
+                @"S42_DYLIB chemin=%@ court=%@ present=%d", dylibFull,
+                dylibPath,
                 ([[NSFileManager defaultManager]
-                    fileExistsAtPath:dylibPath] ? 1 : 0)]];
+                    fileExistsAtPath:dylibFull] ? 1 : 0)]];
             NSError *werr = nil;
             BOOL wShort = [script writeToFile:scriptPath atomically:YES
                                       encoding:NSUTF8StringEncoding
