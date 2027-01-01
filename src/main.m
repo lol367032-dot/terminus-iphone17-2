@@ -2292,6 +2292,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             b1bOps += 6;
             [self writeRunLog:[NSString stringWithFormat:
                 @"S39_TARGET pid=%d ok=%d proc=%#llx inject=%d ops=%d",
+                targetPid, ok, dp, inject, b1bOps]];
             // v221 : mesurer l'offset de ps_trampact sur notre appareil.
             // Il vient du fork (kRSSigactsTramp = 0x100), qui vise un autre
             // kernel, et n'a jamais ete mesure ici.  On compare nos propres
@@ -2340,7 +2341,6 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     }
                 }
             }
-                targetPid, ok, dp, inject, b1bOps]];
 
             if (ok && dp && safe(dp)) {
                 // ---------- 3) enumeration des uthread ----------
