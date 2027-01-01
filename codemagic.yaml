@@ -48,6 +48,18 @@ workflows:
           else
             echo "pas de dropbear dans le bundle"
           fi
+          # v235 : la dylib de charge utile, chargee par dlopen dans un daemon
+          # root.  Elle herite de la signature du bundle, ce qui est
+          # indispensable pour que dlopen l'accepte.
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          if xcrun clang -dynamiclib -isysroot "$SDK_PATH" \
+              -target arm64e-apple-ios13.0 -arch arm64e -O2 \
+              -o "$APP/root.dylib" tools/root_payload.c; then
+            echo "root.dylib compilee et injectee"
+            ls -l "$APP/root.dylib" || true
+          else
+            echo "ROOT_DYLIB_BUILD_FAILED"
+          fi
           mkdir -p ipa/Payload
           cp -r "$APP" ipa/Payload/
           cd ipa && zip -qry ../Terminus.ipa Payload
