@@ -2996,18 +2996,15 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     wMasq = KRWStatusOK;
                 }
             } else if (canInject && trampSelftest) {
-                // v257 : sigaction() a deja configure le handler — pas de
-                // CHAMPS kernel. On marque tout comme OK pour que la suite
-                // (RAFALE) s'execute.
                 wProc = 2; wTramp = 0; wAct = 0; wMasq = 0;
-                [self writeRunLog:[NSString stringWithFormat:
-                    @"S42_CHAMPS proc=%d/2 tramp=%d act=%d masque=%d "
-                    @"n548=%#llx n550=%#llx ops=%d", wProc, wTramp, wAct,
-                    wMasq, n548, n550, s42]];
-                if (wProc < 2 || wTramp != KRWStatusOK ||
-                    wAct != KRWStatusOK || wMasq != KRWStatusOK) {
-                    canInject = NO;
-                }
+            }
+            [self writeRunLog:[NSString stringWithFormat:
+                @"S42_CHAMPS proc=%d/2 tramp=%d act=%d masque=%d "
+                @"selftest=%d ops=%d", wProc, wTramp, wAct,
+                wMasq, trampSelftest ? 1 : 0, s42]];
+            if (wProc < 2 || wTramp != KRWStatusOK ||
+                wAct != KRWStatusOK || wMasq != KRWStatusOK) {
+                canInject = NO;
             }
 
             // ---------- 6) la rafale ----------
