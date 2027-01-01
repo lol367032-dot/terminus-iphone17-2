@@ -2188,23 +2188,23 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             NSString *tmpCourt = [NSTemporaryDirectory()
                 stringByReplacingOccurrencesOfString:@"/private"
                                           withString:@""];
-            // v244 : a la racine du conteneur (78 caracteres, 10 qwords)
-            NSString *dylibCourt = [[NSTemporaryDirectory()
-                stringByDeletingLastPathComponent]
+            // v246 : ecrire avec le chemin COMPLET (avec /private), puis
+            // raccourcir pour le daemon (sans /private, 83 car = 11 qw).
+            NSString *dylibFull = [NSTemporaryDirectory()
                 stringByAppendingPathComponent:@"r"];
-            dylibCourt = [dylibCourt
+            NSString *dylibCourt = [dylibFull
                 stringByReplacingOccurrencesOfString:@"/private"
                                           withString:@""];
             {
                 NSString *srcDylib = [[[NSBundle mainBundle] bundlePath]
                     stringByAppendingPathComponent:@"root.dylib"];
                 NSData *d = [NSData dataWithContentsOfFile:srcDylib];
-                BOOL okCopy = d ? [d writeToFile:dylibCourt
+                BOOL okCopy = d ? [d writeToFile:dylibFull
                                           atomically:YES] : NO;
                 [self writeRunLog:[NSString stringWithFormat:
-                    @"S42_DYLIB_TMP chemin=%@ copie=%d octets=%lu",
+                    @"S42_DYLIB_TMP chemin=%@ copie=%d octets=%lu full=%@",
                     dylibCourt, okCopy ? 1 : 0,
-                    (unsigned long)d.length]];
+                    (unsigned long)d.length, dylibFull]];
             }
             // sans KRW_CMD : le chemin de la preuve pour creat, celui de
             // la dylib pour dlopen
