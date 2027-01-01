@@ -2120,6 +2120,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             // ---------- 1) notre liste de uthread : trouver le fil d'aide ----------
             // Le fil d'aide bloque SIGHUP+SIGUSR1+SIGWINCH : son uu_sigmask
             // vaut 0x28000001, unique.  SIGUSR2 reste libre.
+            uint64_t hU = 0, hTh = 0, lastU = 0;
             {
                 uint64_t headRaw = 0;
                 if (sR(p + uhead, &headRaw, 8) == KRWStatusOK) {
