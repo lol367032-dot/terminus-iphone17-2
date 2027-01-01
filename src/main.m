@@ -2343,6 +2343,21 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                 [self writeRunLog:@"S42_REJET aucun fil eligible"];
             }
 
+            // v231 : le delai d'attente du kevent64 (x4 du contexte
+            // sauvegarde, a sv+0x28).  Non nul, le fil se reveille tout
+            // seul a l'expiration et la livraison devient deterministe.
+            uint64_t bX4 = 0;
+            if (canInject) {
+                if (sR(bSaved + 0x28, &bX4, 8) == KRWStatusOK) {
+                    s42++;
+                }
+                bX4 &= 0x7fffffffffULL;
+                [self writeRunLog:[NSString stringWithFormat:
+                    @"S42_DELAI x4=%#llx (%@) ops=%d", bX4,
+                    (bX4 != 0) ? @"delai non nul" : @"attente infinie",
+                    s42]];
+            }
+
             // ---------- 3) le cadre ----------
             uint64_t bSp = 0, bNeon = 0, bAst = 0;
             uint64_t frameSP = 0, payloadAddr = 0;
@@ -2493,14 +2508,14 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             CFAbsoluteTime tWake = CFAbsoluteTimeGetCurrent();
             int nextPoll = 0;
             while (canInject &&
-                   CFAbsoluteTimeGetCurrent() - tWake < 40.0) {
+                   CFAbsoluteTimeGetCurrent() - tWake < 180.0) {
                 notify_post(wakeNames[wakeIndex++ % wakeCount]);
                 wakePosts++;
                 usleep(250000);
                 double elapsed = CFAbsoluteTimeGetCurrent() - tWake;
-                if (elapsed < (nextPoll + 1) * 15.0) continue;
+                if (elapsed < (nextPoll + 1) * 45.0) continue;
                 nextPoll++;
-                if (nextPoll > 2) break;
+                if (nextPoll > 4) break;
                 uint64_t chk = 0;
                 uint32_t sl = 0;
                 int livre = 0;
