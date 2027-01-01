@@ -2246,13 +2246,47 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                         uint32_t sl = (uint32_t)((blkU[0] >> 32) &
                                                  0xffffffffULL);
                         uint64_t nx = dec39(blkU[5]);
+                        // le pc sauvegarde, puis le numero d'appel
+                        // systeme : la lecture de NOTRE memoire est
+                        // gratuite (le cache partage est a la meme
+                        // adresse dans les deux processus)
+                        uint64_t pc = 0;
+                        if (sR(sv + 0x108, &pc, 8) != KRWStatusOK) {
+                            break;
+                        }
+                        s42++;
+                        pc &= 0x7fffffffffULL;
+                        int sysno = -999;
+                        uint64_t w = 0;
+                        vm_size_t got = 0;
+                        if (pc > 16 &&
+                            vm_read_overwrite(mach_task_self(),
+                                (vm_address_t)(pc - 8), 8,
+                                (vm_offset_t)&w, &got) == KERN_SUCCESS) {
+                            uint32_t w0 = (uint32_t)(w & 0xffffffffULL);
+                            uint32_t w1 =
+                                (uint32_t)((w >> 32) & 0xffffffffULL);
+                            if (w1 == 0xd4001001U) {
+                                if ((w0 & 0xffe0001f) == 0xd2800010) {
+                                    sysno = (int)((w0 >> 5) & 0xffff);
+                                } else if ((w0 & 0xffe0001f) ==
+                                           0x92800010) {
+                                    sysno =
+                                        -(((int)((w0 >> 5) & 0xffff)) + 1);
+                                } else {
+                                    sysno = -1;
+                                }
+                            } else {
+                                sysno = -2;
+                            }
+                        }
                         nThreads++;
                         [self writeRunLog:[NSString stringWithFormat:
                             @"S42_THR n=%d u=%#llx th=%#llx etat=%#x "
-                            @"siglist=%#x saved=%#llx ops=%d", n, u, th,
-                            st, sl, sv, s42]];
+                            @"siglist=%#x saved=%#llx syscall=%d ops=%d", n, u,
+                            th, st, sl, sv, sysno, s42]];
                         if (bU == 0 && (st & 0xff) == 0x1 && sl == 0 &&
-                            safe(sv)) {
+                            safe(sv) && sysno != 410 && sysno != -999) {
                             bU = u;
                             bTh = th;
                             bSaved = sv;
