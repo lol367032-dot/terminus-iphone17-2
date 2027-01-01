@@ -2248,7 +2248,6 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                 [self writeRunLog:[NSString stringWithFormat:
                     @"S42_NOM nom=%s pid=%d", nameEnv, tpid]];
             }
-            int tpid = pidEnv ? atoi(pidEnv) : 110;
             const char *procEnv = getenv("KRW_TARGET_PROC");
             uint64_t dc = 0, dt = 0, dth = 0, dtro = 0, dcred = 0;
             uint64_t dp = 0;
