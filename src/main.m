@@ -111,21 +111,39 @@ static void v222Probe(void *a0)
     for (;;) { pause(); }
 }
 
-// v249 : sonde large — scanne 160 qwords (1280 octets) au-dessus de SP
-// pour trouver ou le marqueur atterrit reellement dans le cadre signal.
+// v253 : capture x0/x1/x2 + lit le mcontext depuis ucontext_t*
+// Le kernel appelle le handler avec x0=ps_sigact, x1=siginfo*, x2=ucontext*.
+// ucontext_t.uc_mcontext64 est a offset 0x30 (arm64 Darwin).
 static volatile int sSelfTestProbeHit = 0;
 static volatile uint64_t sSelfTestX0 = 0, sSelfTestSP = 0;
+static volatile uint64_t sSelfTestX2 = 0, sSelfTestMctx = 0;
 #define V249_SCAN_N 160
 static volatile uint64_t sScanBuf[V249_SCAN_N];
 static volatile int sScanHit = -1;
+// v253 : 34 qwords du mcontext (exception+thread state complet)
+#define V253_MCTX_N 34
+static volatile uint64_t sMctxBuf[V253_MCTX_N];
 
 __attribute__((noinline, used))
-static void selftest_probe_v248(void *a0) {
+static void selftest_probe_v248(void *a0, void *a1, void *a2) {
     uint64_t x = (uint64_t)(uintptr_t)a0;
     sSelfTestX0 = x;
+    sSelfTestX2 = (uint64_t)(uintptr_t)a2;
     uint64_t sp;
     __asm__ volatile("mov %0, sp" : "=r"(sp));
     sSelfTestSP = sp;
+    // lire uc_mcontext64 depuis ucontext (offset 0x30)
+    if (a2) {
+        uint64_t mctx = *(volatile uint64_t *)((uint8_t *)a2 + 0x30);
+        sSelfTestMctx = mctx;
+        // lire les 34 premiers qwords du mcontext
+        // (exception_state 2q + thread_state 32q = x0..x28,fp,lr,sp,pc)
+        if (mctx > 0x10000 && mctx < 0x200000000ULL) {
+            volatile uint64_t *mc = (volatile uint64_t *)mctx;
+            for (int j = 0; j < V253_MCTX_N; j++)
+                sMctxBuf[j] = mc[j];
+        }
+    }
     volatile uint64_t *base = (volatile uint64_t *)sp;
     for (int i = 0; i < V249_SCAN_N; i++) {
         uint64_t v = base[i];
@@ -3139,14 +3157,30 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                         sSelfTestSP + V249_SCAN_N * 8,
                         sScanBuf[0], sScanBuf[1], sScanBuf[2], sScanBuf[3],
                         sScanBuf[4], sScanBuf[5], sScanBuf[6], sScanBuf[7]]];
-                    // v250 : dump autour de la zone mcontext attendue
-                    // x[18] devrait etre a frameSP+0x130, soit SP + ~0x110
-                    // index ~34. On dump indices 28..44 (couvre 0xE0..0x160 au-dessus de SP)
-                    NSMutableString *dump = [NSMutableString stringWithString:@"V250_MCTX"];
-                    for (int j = 28; j < 45 && j < V249_SCAN_N; j++) {
-                        [dump appendFormat:@" [%d]=%#llx", j, sScanBuf[j]];
-                    }
-                    [self writeRunLog:dump];
+                }
+                // v253 : dump le mcontext depuis le pointeur ucontext
+                [self writeRunLog:[NSString stringWithFormat:
+                    @"V253_UCTX x2=%#llx mctx=%#llx",
+                    sSelfTestX2, sSelfTestMctx]];
+                if (sSelfTestMctx > 0x10000 &&
+                    sSelfTestMctx < 0x200000000ULL) {
+                    // exception_state (2q) + thread_state (x0..x28,fp,lr,sp,pc = 33q + cpsr)
+                    // x[18] = mctx + 0x10 + 18*8 = mctx + 0xA0
+                    NSMutableString *d1 = [NSMutableString stringWithString:@"V253_ES"];
+                    for (int j = 0; j < 2; j++)
+                        [d1 appendFormat:@" [%d]=%#llx", j, sMctxBuf[j]];
+                    [self writeRunLog:d1];
+                    NSMutableString *d2 = [NSMutableString stringWithString:@"V253_TS"];
+                    for (int j = 2; j < V253_MCTX_N; j++)
+                        [d2 appendFormat:@" [%d]=%#llx", j, sMctxBuf[j]];
+                    [self writeRunLog:d2];
+                    // x[18] directement
+                    uint64_t x18_val = (20 < V253_MCTX_N) ? sMctxBuf[20] : 0;
+                    uint64_t x19_val = (21 < V253_MCTX_N) ? sMctxBuf[21] : 0;
+                    [self writeRunLog:[NSString stringWithFormat:
+                        @"V253_X18 x18=%#llx x19=%#llx marker=%d",
+                        x18_val, x19_val,
+                        (x18_val == 0x46464f5f38343256ULL) ? 1 : 0]];
                 }
                 ok = NO;
             }
