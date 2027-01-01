@@ -2267,17 +2267,29 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                         if (safe(u1) && u1 != 0 && u1 != u0) {
                             bU = u1;
                             bTh = u1 - 0x5d0;
-                            uint64_t svRaw = 0;
+                            // l'etat du fil, avec reessais : notifyd est
+                            // tres sollicite et son fil se reveille
+                            // souvent (etat 0x4 = en cours d'execution)
                             uint32_t stRaw = 0;
+                            for (int t = 0; t < 5; t++) {
+                                if (sR(bTh + 0x1f0, &stRaw, 4) ==
+                                    KRWStatusOK) {
+                                    s42++;
+                                    bState = stRaw;
+                                    if ((bState & 0x01) != 0 &&
+                                        (bState & 0x04) == 0) {
+                                        break;
+                                    }
+                                }
+                                usleep(200000);
+                            }
+                            // le pointeur d'etat sauvegarde, lu apres :
+                            // l'etat doit etre celui du fil qu'on arme
+                            uint64_t svRaw = 0;
                             if (sR(bTh + 0x108, &svRaw, 8) ==
                                 KRWStatusOK) {
                                 s42++;
                                 bSaved = dec39(svRaw);
-                            }
-                            if (sR(bTh + 0x1f0, &stRaw, 4) ==
-                                KRWStatusOK) {
-                                s42++;
-                                bState = stRaw;
                             }
                             // le pc sauvegarde, puis le numero d'appel
                             // systeme (lecture de NOTRE memoire : gratuit,
@@ -2325,7 +2337,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                 @"S42_FIL1 u=%#llx th=%#llx etat=%#x saved=%#llx "
                 @"syscall=%d ops=%d", bU, bTh, bState, bSaved, bSys, s42]];
             BOOL canInject = (bU != 0 && safe(bSaved) &&
-                              (bState & 0xff) == 0x1 &&
+                              (bState & 0x01) != 0 && (bState & 0x04) == 0 &&
                               bSys != 410 && bSys != -999);
             if (!canInject) {
                 [self writeRunLog:@"S42_REJET aucun fil eligible"];
@@ -2373,6 +2385,22 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             uint64_t systemAddr =
                 ((uint64_t)(uintptr_t)sy) & 0x7fffffffffULL;
             q40 = krw_transport_quiesce(3000);
+            // controle de vitalite (le fork) : le pointeur d'etat
+            // sauvegarde doit etre inchange, sinon le cadre serait
+            // construit a partir d'un autre sp et l'adresse de la charge
+            // utile serait fausse
+            if (canInject) {
+                uint64_t svNow = 0;
+                if (sR(bTh + 0x108, &svNow, 8) != KRWStatusOK ||
+                    dec39(svNow) != bSaved) {
+                    [self writeRunLog:[NSString stringWithFormat:
+                        @"S42_VIVANT non (saved=%#llx maintenant=%#llx) "
+                        @"-> abandon", bSaved, dec39(svNow)]];
+                    canInject = NO;
+                } else {
+                    s42++;
+                }
+            }
             int wTramp = -1, wAct = -1, nW = 0, nq = 0;
             if (canInject) {
                 wTramp = sW(trampAddr, systemAddr);
