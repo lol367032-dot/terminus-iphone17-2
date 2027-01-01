@@ -2188,9 +2188,10 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             NSString *tmpCourt = [NSTemporaryDirectory()
                 stringByReplacingOccurrencesOfString:@"/private"
                                           withString:@""];
-            // v246 : ecrire avec le chemin COMPLET (avec /private), puis
-            // raccourcir pour le daemon (sans /private, 83 car = 11 qw).
-            NSString *dylibCopie = [NSTemporaryDirectory()
+            // v246b : racine du conteneur (78 car = 10 qw), pas tmp/ (83 = 11 qw).
+            // Ecrire avec le chemin COMPLET (/private) pour que iOS resolve.
+            NSString *dylibCopie = [[NSTemporaryDirectory()
+                stringByDeletingLastPathComponent]
                 stringByAppendingPathComponent:@"r"];
             NSString *dylibCourt = [dylibCopie
                 stringByReplacingOccurrencesOfString:@"/private"
