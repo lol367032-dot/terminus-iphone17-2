@@ -2301,7 +2301,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             uint32_t bState = 0;
             int bSys = -999;
             if (ok && dp && safe(dp)) {
-                uint64_t cand[2];
+                uint64_t cand[3];
                 memset(cand, 0, sizeof(cand));
                 uint64_t headRaw = 0;
                 if (sR(dp + uhead, &headRaw, 8) == KRWStatusOK) {
@@ -2312,12 +2312,20 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                         sR(cand[0] + 0x118, &nxRaw, 8) == KRWStatusOK) {
                         s42++;
                         cand[1] = dec39(nxRaw);
+                    // v240 : un troisieme fil, pour les daemons qui en
+                    // ont plus de deux (fseventsd en a au moins trois).
+                    uint64_t nx2 = 0;
+                    if (safe(cand[1]) && cand[1] != 0 &&
+                        sR(cand[1] + 0x118, &nx2, 8) == KRWStatusOK) {
+                        s42++;
+                        cand[2] = dec39(nx2);
+                    }
                     }
                 }
                 [self writeRunLog:[NSString stringWithFormat:
-                    @"S42_FILS u0=%#llx u1=%#llx ops=%d", cand[0],
-                    cand[1], s42]];
-                for (int c = 0; c < 2; c++) {
+                    @"S42_FILS u0=%#llx u1=%#llx u2=%#llx ops=%d",
+                    cand[0], cand[1], cand[2], s42]];
+                for (int c = 0; c < 3; c++) {
                     uint64_t u = cand[c];
                     if (!safe(u) || u == 0) continue;
                     uint64_t th = u - 0x5d0;
@@ -2392,7 +2400,11 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                                 "(anonyme)"]];
                         }
                     }
-                    if (bU != 0) continue;
+                    // v240 : on prefere un fil dans kevent64 (368), dont
+                    // le reveil se commande ; a defaut, le premier
+                    // fil eligible.
+                    if (bU != 0 && sysno != 368) continue;
+                    if (bU != 0 && sysno == 368 && bSys == 368) continue;
                     if (sysno == 410 || sysno == -999) continue;
                     bU = u;
                     bTh = th;
