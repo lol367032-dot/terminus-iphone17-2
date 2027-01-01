@@ -3002,14 +3002,6 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                         wP++;
                     }
                 }
-                // v250 : relecture apres ecriture pour verifier la coherence cache
-                uint64_t rb0 = 0xDEAD, rb1 = 0xDEAD;
-                sR(bSaved + 0x98, &rb0, 8);
-                sR(bSaved + 0xa0, &rb1, 8);
-                s42 += 2;
-                [self writeRunLog:[NSString stringWithFormat:
-                    @"S42_READBACK rb0=%#llx rb1=%#llx match0=%d match1=%d",
-                    rb0, rb1, (rb0 == payload[0]), (rb1 == payload[1])]];
                 wS = sWb(bU + 0xf0, sigWord | bitw);
                 wA = sWb(bTh + 0x430, bAst | (astBSD << 32));
                 s42 += total + 2;
