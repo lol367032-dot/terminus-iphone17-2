@@ -2188,10 +2188,9 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             NSString *tmpCourt = [NSTemporaryDirectory()
                 stringByReplacingOccurrencesOfString:@"/private"
                                           withString:@""];
-            // v246b : racine du conteneur (78 car = 10 qw), pas tmp/ (83 = 11 qw).
-            // Ecrire avec le chemin COMPLET (/private) pour que iOS resolve.
-            NSString *dylibCopie = [[NSTemporaryDirectory()
-                stringByDeletingLastPathComponent]
+            // v246c : tmp/ est writable, la racine du conteneur ne l'est pas.
+            // 83 car = 11 qw, budget OK avec KRW_FIL=0 sur fseventsd (29+11+2=42).
+            NSString *dylibCopie = [NSTemporaryDirectory()
                 stringByAppendingPathComponent:@"r"];
             NSString *dylibCourt = [dylibCopie
                 stringByReplacingOccurrencesOfString:@"/private"
