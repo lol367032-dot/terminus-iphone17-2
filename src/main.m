@@ -2455,6 +2455,10 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     }
                 }
             }
+            if (!ok && trampUid0 && safe(p)) {
+                dp = p;
+                ok = YES;
+            }
             if (!ok) {
                 ok = [self chainResolveFull:tpid c:&dc t:&dt p:&dp
                                       thread:&dth tro:&dtro
