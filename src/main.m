@@ -3293,7 +3293,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     [self writeRunLog:[NSString stringWithFormat:
                         @"S42_PID_APRES proc=%#llx pid=%u",
                         dp, nowPid]];
-                    pidOk = (nowPid == pid);
+                    pidOk = (nowPid == (uint32_t)tpid);
                 } else {
                     [self writeRunLog:
                         @"S42_PID_APRES lecture_echouee=1 (proc liberee ?)"];
