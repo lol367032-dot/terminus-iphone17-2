@@ -3060,9 +3060,6 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     }
                 }
                 s42 += total;
-                // v257: drain DMA so CPU cache sees the payload
-                // before the kernel copies saved-state → signal frame
-                krw_transport_quiesce(3000);
             }
             [self writeRunLog:[NSString stringWithFormat:
                 @"S42_PAYLOAD charge=%d/%d q=%d q0=%#llx "
