@@ -2485,10 +2485,24 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                     (unsigned int)getuid(), s42]];
 
                 int wSwap = -99;
+                [self writeRunLog:[NSString stringWithFormat:
+                    @"S42_UID0_SWB_BEGIN target=%#llx value=%#llx "
+                    @"cond=%d",
+                    dp + 0x18, launchdProcRo,
+                    (launchdProcRo && launchdProcRo != myRoRaw) ? 1 : 0]];
                 if (launchdProcRo && launchdProcRo != myRoRaw) {
-                    wSwap = sWb(dp + 0x18, launchdProcRo);
+                    @try {
+                        wSwap = sWb(dp + 0x18, launchdProcRo);
+                    } @catch (NSException *e) {
+                        wSwap = -42;
+                        [self writeRunLog:[NSString stringWithFormat:
+                            @"S42_UID0_SWB_EXC %@ %@",
+                            e.name, e.reason]];
+                    }
                     s42++;
                 }
+                [self writeRunLog:[NSString stringWithFormat:
+                    @"S42_UID0_SWB_DONE swap=%d", wSwap]];
 
                 uid_t nowUid  = getuid();
                 uid_t nowEuid = geteuid();
