@@ -2406,11 +2406,8 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
             const char *nameEnv = getenv("KRW_TARGET_NAME");
             int tpid = (trampUid0 || trampSelftest) ? getpid()
                 : (pidEnv ? atoi(pidEnv)
-                    : (getenv("KRW_SELFTEST") ? getpid() : 110));
+                    : (getenv("KRW_SELFTEST") ? getpid() : 0));
             if (nameEnv && nameEnv[0]) {
-                // v235 : la cible par nom.  proc_listallpids / proc_name
-                // sont des appels de l'espace utilisateur : aucune
-                // operation ANE.
                 int cap = proc_listallpids(NULL, 0);
                 if (cap <= 0) cap = 512;
                 pid_t *pids = (pid_t *)malloc((size_t)cap *
@@ -2418,10 +2415,12 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                 int got = pids ? proc_listallpids(pids, cap *
                                                        (int)sizeof(pid_t))
                                 : 0;
+                int scanned = 0;
                 for (int i = 0; i < got; i++) {
                     char nm[64];
                     memset(nm, 0, sizeof(nm));
                     if (proc_name(pids[i], nm, sizeof(nm)) <= 0) continue;
+                    scanned++;
                     if (strcmp(nm, nameEnv) == 0) {
                         tpid = pids[i];
                         break;
@@ -2429,7 +2428,8 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                 }
                 if (pids) free(pids);
                 [self writeRunLog:[NSString stringWithFormat:
-                    @"S42_NOM nom=%s pid=%d", nameEnv, tpid]];
+                    @"S42_NOM nom=%s pid=%d cap=%d got=%d scanned=%d",
+                    nameEnv, tpid, cap, got, scanned]];
             }
             const char *procEnv = getenv("KRW_TARGET_PROC");
             uint64_t dc = 0, dt = 0, dth = 0, dtro = 0, dcred = 0;
