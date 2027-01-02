@@ -3098,6 +3098,8 @@ static BOOL RCIsCanonicalKernelPointer(uint64_t value) {
                         wP++;
                     }
                 }
+                // v251: flush DMA payload to CPU cache before triggering signal
+                krw_transport_quiesce(3000);
                 wS = sWb(bU + 0xf0, sigWord | bitw);
                 wA = sWb(bTh + 0x430, bAst | (astBSD << 32));
                 s42 += total + 2;
